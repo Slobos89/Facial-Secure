@@ -120,7 +120,7 @@ Control y Registro de Accesos | facIAL Secure
                 <div class="balance-card ia {% if total_tiempo_excedido > 0 %}alerta-activa{% endif %}">
                     <div class="b-icon">⏰</div>
                     <div class="b-info">
-                        <span class="b-lbl">Límite 3 Horas</span>
+                        <span class="b-lbl">Límite 10 Seg.</span>
                         <span class="b-val" id="cnt-excedidos">{{ total_tiempo_excedido }}</span>
                     </div>
                     {% if total_tiempo_excedido == 0 %}
@@ -131,16 +131,16 @@ Control y Registro de Accesos | facIAL Secure
                 </div>
             </div>
 
-            <!-- BANNER DE ALERTA DE PERMANENCIA EXCEDIDA (3 HORAS) Y LLAMADO A MEGAFONÍA / PARLANTES -->
+            <!-- BANNER DE ALERTA DE PERMANENCIA EXCEDIDA (10 SEGUNDOS) Y LLAMADO A MEGAFONÍA / PARLANTES -->
             <div id="alerta-megafonia-container" class="banner-megafonia-alerta" style="display: none;">
                 <div style="display: flex; align-items: center; gap: 14px;">
                     <span class="megafono-animado">📢</span>
                     <div>
                         <div style="font-size: 13.5px; font-weight: 800; color: #ffffff; text-transform: uppercase; letter-spacing: 0.5px;">
-                            ¡ALERTA DE SEGURIDAD! TIEMPO DE VISITA EXCEDIDO (LÍMITE: 3 HORAS)
+                            ¡ALERTA DE SEGURIDAD! TIEMPO DE VISITA EXCEDIDO
                         </div>
                         <div id="alerta-megafonia-texto" style="font-size: 12px; color: #fee2e2; margin-top: 3px;">
-                            Uno o más visitantes han superado las 3 horas de permanencia dentro del penal. Activar sistema de megafonía/parlantes para ordenar su egreso inmediato.
+                            Uno o más visitantes han superado el tiempo reglamentario de permanencia dentro del penal. Activar sistema de megafonía/parlantes para ordenar su egreso inmediato.
                         </div>
                     </div>
                 </div>
@@ -159,7 +159,7 @@ Control y Registro de Accesos | facIAL Secure
             <div class="balance-status-alert alerta">
                 <div class="alert-icon">⚠️</div>
                 <div class="alert-text">
-                    <strong>CONTROL DE AFORO EN CURSO:</strong> Hay <strong>{{ dentro_penal }} persona(s) externa(s)</strong> actualmente dentro del recinto penitenciario. Cada visitante cuenta con un tiempo máximo reglamentario de <strong>3 horas de permanencia</strong> en cuenta atrás continua.
+                    <strong>CONTROL DE AFORO EN CURSO:</strong> Hay <strong>{{ dentro_penal }} persona(s) externa(s)</strong> actualmente dentro del recinto penitenciario. Cada visitante cuenta con una cuenta atrás de <strong>10 segundos (Modo Demostración)</strong> en vivo.
                 </div>
             </div>
             {% else %}
@@ -182,7 +182,7 @@ Control y Registro de Accesos | facIAL Secure
                         <span class="col-count" id="count-ingresados">{{ visitas_ingresadas|length }} registradas</span>
                     </div>
                     <div class="split-col-help">
-                        💡 <strong>Temporizador de 3 horas activo:</strong> Cuenta atrás en vivo. Si el tiempo expira, se emite alerta para llamado por parlantes.
+                        💡 <strong>Temporizador de 10 segundos activo:</strong> Cuenta atrás en vivo. Si el tiempo expira, se emite alerta para llamado por parlantes.
                     </div>
                     <div class="split-list" id="lista-ingresados">
                         {% include 'accesos/partials/visitas_ingresadas.html' %}
@@ -657,7 +657,7 @@ Control y Registro de Accesos | facIAL Secure
         <div class="modal-body-custom">
             <div style="background: #fef2f2; border: 1px solid #fecdd3; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px;">
                 <div style="font-size: 12.5px; font-weight: 800; color: #991b1b; text-transform: uppercase;">
-                    🚨 Término de Horario Reglamentario de Visita (3 Horas)
+                    🚨 Término de Horario de Visita (Tiempo Excedido)
                 </div>
                 <div style="font-size: 12px; color: #7f1d1d; margin-top: 3px;">
                     Se solicita el desalojo ordenado de los patios de visita hacia los controles de salida.
@@ -715,8 +715,8 @@ function actualizarTemporizadoresVisitas() {
         if (!fechaIngresoStr) return;
 
         const fechaIngreso = new Date(fechaIngresoStr).getTime();
-        // 3 horas reglamentarias = 3 * 60 * 60 * 1000 ms
-        const tiempoLimite = fechaIngreso + (3 * 60 * 60 * 1000);
+        // Límite de tiempo: 10 segundos (Modo Demostración)
+        const tiempoLimite = fechaIngreso + (10 * 1000);
         const diferenciaMs = tiempoLimite - ahora;
         const visitaId = timer.getAttribute('data-visita-id');
         const nombreVisita = timer.getAttribute('data-nombre');
@@ -733,8 +733,8 @@ function actualizarTemporizadoresVisitas() {
             const pad = (n) => String(n).padStart(2, '0');
             timer.innerText = `⏳ ${pad(horas)}:${pad(minutos)}:${pad(segundos)}`;
 
-            if (totalSegundos < 1800) {
-                // Menos de 30 minutos: Advertencia ámbar
+            if (totalSegundos <= 4) {
+                // Menos de 4 segundos: Advertencia ámbar
                 timer.className = 'tag-timer timer-cuenta-atras timer-advertencia';
             } else {
                 timer.className = 'tag-timer timer-cuenta-atras timer-normal';
@@ -742,7 +742,7 @@ function actualizarTemporizadoresVisitas() {
 
             if (card) card.classList.remove('tiempo-excedido');
         } else {
-            // ¡TIEMPO EXCEDIDO DE 3 HORAS!
+            // ¡TIEMPO EXCEDIDO DE 10 SEGUNDOS!
             hayExcedidos = true;
             countExcedidos++;
             if (!nombresExcedidos.includes(nombreVisita)) {
@@ -781,7 +781,7 @@ function actualizarTemporizadoresVisitas() {
     if (hayExcedidos && bannerMegafonia) {
         bannerMegafonia.style.display = 'flex';
         if (textoMegafonia) {
-            textoMegafonia.innerHTML = `Los siguientes visitantes han superado el límite de 3 horas reglamentarias: <strong>${nombresExcedidos.join(', ')}</strong>. Hacer uso inmediato de los parlantes/megafonía perimetral para ordenar su egreso.`;
+            textoMegafonia.innerHTML = `Los siguientes visitantes han superado el límite de permanencia: <strong>${nombresExcedidos.join(', ')}</strong>. Hacer uso inmediato de los parlantes/megafonía perimetral para ordenar su egreso.`;
         }
     } else if (bannerMegafonia && !bannerMegafonia.dataset.silenciado) {
         bannerMegafonia.style.display = 'none';
@@ -881,7 +881,7 @@ function abrirModalMegafoniaGeneral() {
     });
 
     const nomTxt = nombres.length > 0 ? nombres.join(', ') : 'los visitantes en permanencia';
-    const texto = `¡Atención todos los módulos y patios de visita! Se comunica el término del horario reglamentario de 3 horas de permanencia. Se solicita de forma inmediata a ${nomTxt} acercarse al Puesto de Control de Egreso N° 1 para su registro de salida. Personal de gendarmería procederá al despeje perimetral.`;
+    const texto = `¡Atención todos los módulos y patios de visita! Se comunica el término del horario reglamentario de permanencia. Se solicita de forma inmediata a ${nomTxt} acercarse al Puesto de Control de Egreso N° 1 para su registro de salida. Personal de gendarmería procederá al despeje perimetral.`;
 
     document.getElementById('modal-megafonia-visita-id').value = '';
     document.getElementById('modal-megafonia-texto').value = texto;
@@ -894,7 +894,7 @@ function abrirModalMegafonia(visitaId) {
     const interno = timer ? timer.getAttribute('data-interno') : '';
     const internoTxt = interno ? ` del interno ${interno}` : '';
 
-    const texto = `¡Atención módulos y patios de visita! Se comunica el término del horario reglamentario de 3 horas de permanencia. Se solicita de forma inmediata al visitante ${nombre}${internoTxt} acercarse al Puesto de Control de Egreso N° 1 para su registro de salida. Personal de servicio procederá a la verificación correspondiente.`;
+    const texto = `¡Atención módulos y patios de visita! Se comunica el término del horario reglamentario de permanencia. Se solicita de forma inmediata al visitante ${nombre}${internoTxt} acercarse al Puesto de Control de Egreso N° 1 para su registro de salida. Personal de servicio procederá a la verificación correspondiente.`;
 
     document.getElementById('modal-megafonia-visita-id').value = visitaId;
     document.getElementById('modal-megafonia-texto').value = texto;
@@ -1274,7 +1274,7 @@ function enviarNuevoVisitante(e) {
     .then(res => res.json())
     .then(data => {
         if (data.success) {
-            alert('✅ Visitante externo y pertenencias registradas exitosamente. El temporizador de 3 horas ha iniciado.');
+            alert('✅ Visitante externo y pertenencias registradas exitosamente. El temporizador de 10 segundos ha iniciado.');
             cerrarModales();
             location.reload();
         } else {

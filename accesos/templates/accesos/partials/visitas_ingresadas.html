@@ -22,14 +22,14 @@
                             </span>
                         {% else %}
                             <span class="tag-status badge-en-recinto">🏢 En Recinto</span>
-                            <!-- CUENTA ATRÁS DE 3 HORAS DEBAJO DEL ICONO -->
+                            <!-- CUENTA ATRÁS DE 10 SEGUNDOS (DEMO) -->
                             <span class="tag-timer timer-cuenta-atras" 
                                   id="timer-visita-{{ v.id }}"
                                   data-ingreso="{{ v.fecha_ingreso|date:'c' }}"
                                   data-visita-id="{{ v.id }}"
                                   data-nombre="{{ v.nombre_visitante }}"
                                   data-interno="{{ v.interno_a_visitar|default:'Interno' }}">
-                                ⏳ 03:00:00
+                                ⏳ 00:00:10
                             </span>
                         {% endif %}
                     {% else %}

@@ -179,6 +179,13 @@ FERNET_KEY = b'5akElzFQh51zGSF7ZqG46ylYnA7Gvdj7tFiBp-CQwoE='
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# ==========================================
+# PARÁMETROS OPERATIVOS Y CONTROL DE AFORO
+# ==========================================
+# Tiempo de permanencia para visitas externas (en segundos)
+# Configurado en 10 segundos para demostración en vivo (reglamentario normal: 3 * 3600 = 10800s)
+TIEMPO_PERMANENCIA_VISITAS_SEGUNDOS = 10
+
 LOGIN_URL = '/login/'
 
 LOGIN_REDIRECT_URL = '/dashboard/'

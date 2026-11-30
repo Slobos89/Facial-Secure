@@ -2,6 +2,11 @@ from django.db import models
 from django.utils import timezone
 from datetime import timedelta
 from django.contrib.auth.models import User
+from django.conf import settings
+
+# Tiempo límite de permanencia para visitas (en segundos)
+# Configurado a 10 segundos para demostración de funcionalidad (producción reglamentaria: 3 * 3600 = 10800s)
+TIEMPO_PERMANENCIA_SEGUNDOS = getattr(settings, 'TIEMPO_PERMANENCIA_VISITAS_SEGUNDOS', 10)
 
 
 class VisitaExterna(models.Model):
@@ -112,10 +117,10 @@ class VisitaExterna(models.Model):
 
     @property
     def tiempo_limite(self):
-        """Calcula el término de las 3 horas reglamentarias de visita."""
+        """Calcula el término de permanencia (configurado a 10 segundos para demostración)."""
         if not self.fecha_ingreso:
             return None
-        return self.fecha_ingreso + timedelta(hours=3)
+        return self.fecha_ingreso + timedelta(seconds=TIEMPO_PERMANENCIA_SEGUNDOS)
 
     @property
     def segundos_restantes(self):
@@ -127,7 +132,7 @@ class VisitaExterna(models.Model):
 
     @property
     def tiempo_excedido(self):
-        """Retorna True si han transcurrido más de 3 horas sin egreso."""
+        """Retorna True si han transcurrido más de los segundos reglamentarios sin egreso."""
         if self.ha_egresado or not self.fecha_ingreso:
             return False
         return timezone.now() > self.tiempo_limite

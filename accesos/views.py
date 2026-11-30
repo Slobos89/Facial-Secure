@@ -468,7 +468,7 @@ def visita_emitir_parlante(request, visita_id):
         visita.estado = 'TIEMPO_EXCEDIDO'
 
         hora_str = now().strftime('%H:%M')
-        nota = f"[{hora_str}] AVISO POR PARLANTES: Se emitió llamado por megafonía por superar las 3 horas reglamentarias de visita."
+        nota = f"[{hora_str}] AVISO POR PARLANTES: Se emitió llamado por megafonía por superar el tiempo reglamentario de permanencia."
         if visita.observaciones_guardia:
             visita.observaciones_guardia += f"\n{nota}"
         else:
@@ -479,7 +479,7 @@ def visita_emitir_parlante(request, visita_id):
         interno_txt = f" del interno {visita.interno_a_visitar}" if visita.interno_a_visitar else ""
         texto_difusion = (
             f"¡Atención todos los módulos y patios de visita! Se comunica el término del horario reglamentario "
-            f"de 3 horas de permanencia. Se solicita de forma inmediata al visitante {visita.nombre_visitante}{interno_txt} "
+            f"de permanencia. Se solicita de forma inmediata al visitante {visita.nombre_visitante}{interno_txt} "
             f"acercarse al Puesto de Control de Egreso N° 1 para su registro de salida. Personal de gendarmería "
             f"procederá a la verificación perimetral."
         )
