@@ -65,41 +65,50 @@ async function secugenCapture(options = {}) {
         console.warn("Fallo endpoint nativo Django, probando WebAPI fallback:", err);
     }
 
-    // 2. Fallback secundario a SecuGen WebAPI si estuviera activo
-    try {
-        const webApiParams = new URLSearchParams({
-            Timeout: timeout,
-            Quality: quality,
-            templateFormat: 'ANSI378',
-            imageWSQRate: '0.75'
-        });
+    // 2. Fallbacks de puente local (SecuGen WebAPI o puente_secugen.py)
+    const bridgeEndpoints = [
+        'https://localhost:8443/SGIFPCapture',
+        'http://127.0.0.1:8443/SGIFPCapture',
+        'http://localhost:8443/SGIFPCapture',
+        'http://127.0.0.1:8088/SGIFPCapture'
+    ];
 
-        const resp = await fetch('https://localhost:8443/SGIFPCapture', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: webApiParams.toString()
-        });
+    const webApiParams = new URLSearchParams({
+        Timeout: timeout,
+        Quality: quality,
+        templateFormat: 'ANSI378',
+        imageWSQRate: '0.75'
+    });
 
-        if (resp.ok) {
-            const data = await resp.json();
-            if (data.ErrorCode === 0) {
-                return {
-                    success: true,
-                    template: data.TemplateBase64,
-                    bmpBase64: data.BMPBase64,
-                    quality: data.ImageQuality || 0,
-                    errorCode: 0,
-                    message: 'Huella capturada correctamente'
-                };
+    for (const endpoint of bridgeEndpoints) {
+        try {
+            const resp = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: webApiParams.toString()
+            });
+
+            if (resp.ok) {
+                const data = await resp.json();
+                if (data.ErrorCode === 0 || data.success) {
+                    return {
+                        success: true,
+                        template: data.TemplateBase64 || data.template,
+                        bmpBase64: data.BMPBase64 || data.imagen_base64,
+                        quality: data.ImageQuality || data.calidad || 0,
+                        errorCode: 0,
+                        message: 'Huella capturada correctamente mediante puente local SecuGen'
+                    };
+                }
             }
+        } catch (e) {
+            // Probar siguiente puerto/protocolo
         }
-    } catch (e) {
-        // Fallback no disponible
     }
 
     const isCloud = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
     const msg = isCloud 
-        ? 'Lector SecuGen USB no accesible en la nube (Render). El sensor físico está conectado a tu computador local. Para validar con huella ejecuta el sistema en local (http://127.0.0.1:8000) o activa SecuGen WebAPI.'
+        ? 'Lector SecuGen USB no detectado. El sensor físico está en tu PC local. Para usarlo con Render, ejecuta en tu terminal: "python puente_secugen.py" o abre el sistema localmente.'
         : 'No se pudo comunicar con el lector SecuGen Hamster Plus. Asegúrese de que el cable USB esté conectado y los drivers instalados.';
 
     return {
