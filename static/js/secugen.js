@@ -67,6 +67,7 @@ async function secugenCapture(options = {}) {
 
     // 2. Fallbacks de puente local (SecuGen WebAPI o puente_secugen.py)
     const bridgeEndpoints = [
+        'https://127.0.0.1:8443/SGIFPCapture',
         'https://localhost:8443/SGIFPCapture',
         'http://127.0.0.1:8443/SGIFPCapture',
         'http://localhost:8443/SGIFPCapture',
