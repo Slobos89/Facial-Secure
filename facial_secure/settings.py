@@ -31,7 +31,20 @@ ALLOWED_HOSTS = ['*']
 
 CSRF_TRUSTED_ORIGINS = [
     'https://*.onrender.com',
+    'https://facial-secure.onrender.com',
 ]
+
+# Configuración de seguridad SSL / Proxy para Render
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+IS_RENDER = os.environ.get('RENDER') is not None or 'onrender.com' in os.environ.get('RENDER_EXTERNAL_HOSTNAME', '')
+
+if IS_RENDER:
+    # Forzar redirección permanente a HTTPS para evitar avisos de 'No es seguro'
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 # Application definition
 
 INSTALLED_APPS = [
