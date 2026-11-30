@@ -65,13 +65,10 @@ async function secugenCapture(options = {}) {
         console.warn("Fallo endpoint nativo Django, probando WebAPI fallback:", err);
     }
 
-    // 2. Fallbacks de puente local (SecuGen WebAPI o puente_secugen.py)
+    // 2. Puente local SecuGen en HTTP loopback (Private Network Access sin certificados autofirmados)
     const bridgeEndpoints = [
-        'https://127.0.0.1:8443/SGIFPCapture',
-        'https://localhost:8443/SGIFPCapture',
-        'http://127.0.0.1:8443/SGIFPCapture',
-        'http://localhost:8443/SGIFPCapture',
-        'http://127.0.0.1:8088/SGIFPCapture'
+        'http://127.0.0.1:8088/SGIFPCapture',
+        'http://localhost:8088/SGIFPCapture'
     ];
 
     const webApiParams = new URLSearchParams({
