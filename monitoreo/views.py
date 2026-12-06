@@ -250,60 +250,56 @@ def generar_stream_con_reconocimiento(cam_id=None, flujo=None):
                         es_interno = (getattr(best_persona, 'tipo_persona', '') == 'interno')
 
                         # REGLA 1: DETECCIÓN DE SPOOFING (FOTO / PANTALLA)
+                        tipo_usr = best_persona.get_tipo_persona_display() if best_persona else 'Desconocido'
                         if not analisis_liveness['es_real']:
-                            persona = best_persona
+                            persona = best_persona if coincidencia >= 45.0 else None
                             estado = 'DENEGADO'
                             color_box = (0, 0, 255) # Rojo táctico
-                            label_text = f"[ANTI-SPOOFING] FOTO/PANTALLA BLOQUEADA (Sim: {coincidencia:.0f}%)"
+                            if persona:
+                                label_text = f"[ANTI-SPOOFING] {persona.nombre} {persona.apellido} ({coincidencia:.0f}%) - {tipo_usr}"
+                            else:
+                                label_text = f"[ANTI-SPOOFING] FOTO/PANTALLA BLOQUEADA ({coincidencia:.0f}%)"
 
                         # REGLA 2: EGRESO PARA INTERNOS -> PROTOCOLO LOCKDOWN
                         elif is_egreso_cam and es_interno and coincidencia >= 45.0:
                             persona = best_persona
                             estado = 'DENEGADO'
                             color_box = (0, 0, 255) # Rojo táctico de emergencia
-                            label_text = f"ALERTA INTERNO: {persona.nombre} {persona.apellido} ({coincidencia:.0f}%) [DENEGADO]"
+                            label_text = f"ALERTA INTERNO: {persona.nombre} {persona.apellido} ({coincidencia:.0f}%) - {tipo_usr}"
                             ProtocoloLockdown.activar(
                                 motivo=f"ALERTA FUGA: Detección de Interno ({persona.nombre} {persona.apellido}) en Cámara de Egreso {nombre_cam_registrado}",
                                 origen='AUTOMATICO_FUGA'
                             )
 
-                        # REGLA 3: CONTROL DE TRÁNSITO SECUENCIAL (ANTI-PASSBACK)
-                        elif not is_egreso_cam and coincidencia >= 65.0 and getattr(best_persona, 'esta_dentro_del_recinto', lambda: False)():
-                            # Ya ingresó al penal: no volver a detectar en el ingreso hasta que se haga el egreso
-                            continue
-
-                        elif is_egreso_cam and coincidencia >= 65.0 and not es_interno and not getattr(best_persona, 'esta_dentro_del_recinto', lambda: False)():
-                            # Ya egresó del penal: no volver a detectar en el egreso hasta que se haga el ingreso
-                            continue
-
+                        # Sin restricción visual mientras se valida o ya está en recinto: siempre encuadra y muestra nombre, % y tipo
                         elif coincidencia >= 65.0:
                             persona = best_persona
                             permitido = (persona.estado == 'activo')
                             if not analisis_accesorios['rostro_despejado']:
                                 estado = 'REVISION'
                                 color_box = (0, 165, 255) # Ámbar
-                                label_text = f"{persona.nombre} {persona.apellido} [RETIRAR {', '.join(analisis_accesorios['accesorios']).upper()}]"
+                                label_text = f"{persona.nombre} {persona.apellido} ({coincidencia:.0f}%) - {tipo_usr} [RETIRAR {', '.join(analisis_accesorios['accesorios']).upper()}]"
                             elif permitido:
                                 estado = 'PERMITIDO'
                                 color_box = (0, 255, 0) # Verde
-                                label_text = f"{persona.nombre} {persona.apellido} ({coincidencia:.0f}%)"
+                                label_text = f"{persona.nombre} {persona.apellido} ({coincidencia:.0f}%) - {tipo_usr}"
                             else:
                                 estado = 'DENEGADO'
                                 color_box = (0, 0, 255) # Rojo
-                                label_text = f"{persona.nombre} {persona.apellido} ({coincidencia:.0f}%)"
+                                label_text = f"{persona.nombre} {persona.apellido} ({coincidencia:.0f}%) - {tipo_usr}"
 
                         elif coincidencia >= 45.0:
                             persona = best_persona
                             estado = 'REVISION'
                             color_box = (0, 165, 255) # Ámbar
                             if not analisis_accesorios['rostro_despejado']:
-                                label_text = f"{persona.nombre} {persona.apellido} [RETIRAR {', '.join(analisis_accesorios['accesorios']).upper()}]"
+                                label_text = f"{persona.nombre} {persona.apellido} ({coincidencia:.0f}%) - {tipo_usr} [RETIRAR {', '.join(analisis_accesorios['accesorios']).upper()}]"
                             else:
-                                label_text = f"{persona.nombre} {persona.apellido} ({coincidencia:.0f}%)"
+                                label_text = f"{persona.nombre} {persona.apellido} ({coincidencia:.0f}%) - {tipo_usr}"
                         else:
                             estado = 'DENEGADO'
                             color_box = (0, 0, 255)
-                            label_text = f"Sujeto Desconocido ({coincidencia:.0f}%)"
+                            label_text = f"Sujeto Desconocido ({coincidencia:.0f}%) - Desconocido"
                             persona = None
                     else:
                         coincidencia = 0.0
@@ -352,75 +348,69 @@ def generar_stream_con_reconocimiento(cam_id=None, flujo=None):
                 spoof_color = (0, 230, 118) if analisis_liveness['es_real'] else (0, 0, 255)
                 cv2.putText(frame, spoof_tag, (x1, min(h - 10, y2 + 20)), cv2.FONT_HERSHEY_SIMPLEX, 0.48, spoof_color, 2)
 
-                # Registrar acceso en la BD únicamente cuando la cámara tiene un flujo operativo asignado ('ingreso' o 'egreso')
+                # Registrar acceso en historial cada 30 segundos y enviarlo a Validación (HITL)
                 if flujo and (str(flujo).lower() in ['ingreso', 'egreso']):
                     registro_key = f"{persona.id if persona else 'desconocido'}_{cam_pk}_{str(flujo).lower()}"
-                    if registro_key not in ultimo_registro_tiempo or (ahora - ultimo_registro_tiempo[registro_key]) > 5.0:
+                    if registro_key not in ultimo_registro_tiempo or (ahora - ultimo_registro_tiempo[registro_key]) >= 30.0:
                         ultimo_registro_tiempo[registro_key] = ahora
-                    try:
-                        rostro_color = frame[y1:y2, x1:x2]
-                        if rostro_color.size > 0:
-                            # Recorte de persona (cabeza + torso/vestimenta)
-                            fh = y2 - y1
-                            fw = x2 - x1
-                            hf, wf = frame.shape[:2]
-                            cy1 = max(0, int(y1 - 0.25 * fh))
-                            cy2 = min(hf, int(y2 + 3.2 * fh))
-                            cx1 = max(0, int(x1 - 0.7 * fw))
-                            cx2 = min(wf, int(x2 + 0.7 * fw))
-                            cuerpo_crop = frame[cy1:cy2, cx1:cx2]
-                            if cuerpo_crop.size == 0:
-                                cuerpo_crop = rostro_color
+                        try:
+                            rostro_color = frame[y1:y2, x1:x2]
+                            if rostro_color.size > 0:
+                                # Recorte de persona (cabeza + torso/vestimenta)
+                                fh = y2 - y1
+                                fw = x2 - x1
+                                hf, wf = frame.shape[:2]
+                                cy1 = max(0, int(y1 - 0.25 * fh))
+                                cy2 = min(hf, int(y2 + 3.2 * fh))
+                                cx1 = max(0, int(x1 - 0.7 * fw))
+                                cx2 = min(wf, int(x2 + 0.7 * fw))
+                                cuerpo_crop = frame[cy1:cy2, cx1:cx2]
+                                if cuerpo_crop.size == 0:
+                                    cuerpo_crop = rostro_color
 
-                            # Auditoría de vestimenta IA
-                            from accesos.ai_vestimenta import analizar_vestimenta_individual
-                            try:
-                                analisis_ropa = analizar_vestimenta_individual(cuerpo_crop)
-                            except Exception:
-                                analisis_ropa = None
+                                # Auditoría de vestimenta IA
+                                from accesos.ai_vestimenta import analizar_vestimenta_individual
+                                try:
+                                    analisis_ropa = analizar_vestimenta_individual(cuerpo_crop)
+                                except Exception:
+                                    analisis_ropa = None
 
-                            desc_ropa = ""
-                            if analisis_ropa and analisis_ropa.get('exito'):
-                                desc_ropa = f"👕 {analisis_ropa['color_superior']} | 👖 {analisis_ropa['color_inferior']}"
+                                desc_ropa = ""
+                                if analisis_ropa and analisis_ropa.get('exito'):
+                                    desc_ropa = f"👕 {analisis_ropa['color_superior']} | 👖 {analisis_ropa['color_inferior']}"
 
-                            _, buf = cv2.imencode('.jpg', cuerpo_crop, [cv2.IMWRITE_JPEG_QUALITY, 88])
-                            enc_bytes = encrypt_bytes(buf.tobytes())
+                                _, buf = cv2.imencode('.jpg', cuerpo_crop, [cv2.IMWRITE_JPEG_QUALITY, 88])
+                                enc_bytes = encrypt_bytes(buf.tobytes())
 
-                            es_spoof = not analisis_liveness['es_real']
-                            es_alerta_fuga = is_egreso_cam and bool(persona and getattr(persona, 'tipo_persona', '') == 'interno')
-                            if es_spoof:
-                                nombre_detectado_bd = f"🚨 SPOOFING [{analisis_liveness['score']}%]: {persona.nombre if persona else 'Desconocido'}"
-                            elif es_alerta_fuga:
-                                nombre_detectado_bd = f"¡ALERTA FUGA! {persona.nombre} {persona.apellido} (Interno)"
-                            elif not analisis_accesorios['rostro_despejado']:
-                                nombre_detectado_bd = f"{persona.nombre if persona else 'Desconocido'} [Accesorios: {', '.join(analisis_accesorios['accesorios'])}]"
-                            else:
-                                nombre_detectado_bd = persona.nombre if persona else "Sujeto Desconocido"
+                                es_spoof = not analisis_liveness['es_real']
+                                es_alerta_fuga = is_egreso_cam and bool(persona and getattr(persona, 'tipo_persona', '') == 'interno')
+                                if es_spoof:
+                                    nombre_detectado_bd = f"🚨 SPOOFING [{analisis_liveness['score']}%]: {persona.nombre if persona else 'Desconocido'}"
+                                elif es_alerta_fuga:
+                                    nombre_detectado_bd = f"¡ALERTA FUGA! {persona.nombre} {persona.apellido} (Interno)"
+                                elif not analisis_accesorios['rostro_despejado']:
+                                    nombre_detectado_bd = f"{persona.nombre if persona else 'Desconocido'} [Accesorios: {', '.join(analisis_accesorios['accesorios'])}]"
+                                else:
+                                    nombre_detectado_bd = persona.nombre if persona else "Sujeto Desconocido"
 
-                            estado_bd = 'REVISION' if (es_spoof and persona and coincidencia >= 45.0 and not es_alerta_fuga) else estado
-                            acceso = Acceso.objects.create(
-                                persona=persona,
-                                nombre_detectado=nombre_detectado_bd,
-                                coincidencia=coincidencia,
-                                resultado=estado_bd,
-                                camara=nombre_cam_registrado,
-                                descripcion_vestimenta=desc_ropa,
-                                resuelto=False if es_alerta_fuga else (True if estado_bd == 'PERMITIDO' else False)
-                            )
-                            acceso.foto_validacion.save(
-                                f"{uuid.uuid4()}.jpg",
-                                ContentFile(enc_bytes),
-                                save=True
-                            )
-                            if estado == 'PERMITIDO':
-                                from accesos.models import sincronizar_visita_externa_desde_acceso
-                                sincronizar_visita_externa_desde_acceso(
-                                    acceso,
-                                    frame=cuerpo_crop,
-                                    analisis_ropa=analisis_ropa
+                                # Todo registro que entra al historial de Monitoreo pasa por Validación (REVISION)
+                                estado_bd = 'REVISION'
+                                acceso = Acceso.objects.create(
+                                    persona=persona,
+                                    nombre_detectado=nombre_detectado_bd,
+                                    coincidencia=coincidencia,
+                                    resultado=estado_bd,
+                                    camara=nombre_cam_registrado,
+                                    descripcion_vestimenta=desc_ropa,
+                                    resuelto=False
                                 )
-                    except Exception as e:
-                        print("Error registrando acceso:", e)
+                                acceso.foto_validacion.save(
+                                    f"{uuid.uuid4()}.jpg",
+                                    ContentFile(enc_bytes),
+                                    save=True
+                                )
+                        except Exception as e:
+                            print("Error registrando acceso:", e)
 
         # Codificar en JPEG a 25-30 FPS
         _, jpeg = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
@@ -550,17 +540,7 @@ def detectar_rostros(request):
                                 origen='AUTOMATICO_FUGA'
                             )
 
-                        # REGLA 3: CONTROL DE TRÁNSITO SECUENCIAL (ANTI-PASSBACK)
-                        elif not is_egreso_cam and coincidencia >= 65.0 and getattr(best_persona, 'esta_dentro_del_recinto', lambda: False)():
-                            # Ya ingresó al penal: no volver a detectar en el ingreso hasta que se haga el egreso
-                            aviso_transito = f"ℹ️ {best_persona.nombre} {best_persona.apellido} ya ingresó al recinto (En permanencia). Cambie a pestaña EGRESOS para registrar su salida."
-                            continue
-
-                        elif is_egreso_cam and coincidencia >= 65.0 and not es_interno and not getattr(best_persona, 'esta_dentro_del_recinto', lambda: False)():
-                            # Ya egresó del penal: no volver a detectar en el egreso hasta que se haga el ingreso
-                            aviso_transito = f"ℹ️ {best_persona.nombre} {best_persona.apellido} ya completó su egreso (Fuera del penal). Cambie a pestaña INGRESOS para registrar entrada."
-                            continue
-
+                        # Sin restricción visual mientras se valida o ya está dentro: siempre encuadra y muestra nombre, % y tipo
                         elif coincidencia >= 65.0:
                             persona = best_persona
                             permitido = (persona.estado == 'activo')
@@ -587,12 +567,12 @@ def detectar_rostros(request):
                 except Exception as e:
                     print("Error en inferencia webcam:", e)
 
-                # Cooldown de 4 segundos por sujeto y estado para no bloquear transiciones a REVISION
+                # Cooldown de 30 segundos por persona y flujo para mostrar bien el historial sin saturarlo
                 user_id = request.user.id if request.user.is_authenticated else 'anon'
-                registro_key = f"{persona.id if persona else 'desconocido'}_{estado}_{user_id}"
+                registro_key = f"{persona.id if persona else 'desconocido'}_{flujo}_{user_id}"
                 nuevo_registro = False
                 with _browser_cooldown_lock:
-                    if registro_key not in _browser_cooldowns or (ahora - _browser_cooldowns[registro_key]) > 4.0:
+                    if registro_key not in _browser_cooldowns or (ahora - _browser_cooldowns[registro_key]) >= 30.0:
                         _browser_cooldowns[registro_key] = ahora
                         nuevo_registro = True
 
@@ -629,8 +609,9 @@ def detectar_rostros(request):
 
                         is_alerta_fuga = es_alerta_interno
                         nombre_guardar = f"¡ALERTA FUGA! {persona.nombre} {persona.apellido} (Interno)" if is_alerta_fuga else nombre
-                        es_spoof_conocido = (not analisis_liveness['es_real']) and (persona is not None) and (coincidencia >= 45.0) and (not is_alerta_fuga)
-                        estado_guardar = 'REVISION' if es_spoof_conocido else estado
+
+                        # Todo registro del historial de Monitoreo se envía a Validación (REVISION / resuelto=False)
+                        estado_guardar = 'REVISION'
 
                         acceso = Acceso.objects.create(
                             persona=persona,
@@ -639,7 +620,7 @@ def detectar_rostros(request):
                             resultado=estado_guardar,
                             camara=camara_nombre,
                             descripcion_vestimenta=desc_ropa,
-                            resuelto=False if is_alerta_fuga else (True if estado_guardar == 'PERMITIDO' else False)
+                            resuelto=False
                         )
                         foto_name = f"{uuid.uuid4()}.jpg"
                         acceso.foto_validacion.save(
@@ -647,14 +628,6 @@ def detectar_rostros(request):
                             ContentFile(enc_bytes),
                             save=True
                         )
-                        if estado == 'PERMITIDO':
-                            from accesos.models import sincronizar_visita_externa_desde_acceso
-                            sincronizar_visita_externa_desde_acceso(
-                                acceso,
-                                usuario=request.user,
-                                frame=cuerpo_crop,
-                                analisis_ropa=analisis_ropa
-                            )
                         avatar_url = f"/media/secure/{acceso.foto_validacion.name}"
                     except Exception as e:
                         print("Error guardando acceso desde navegador:", e)

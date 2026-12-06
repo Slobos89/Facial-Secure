@@ -190,6 +190,26 @@ def sincronizar_visita_externa_desde_acceso(acceso, usuario=None, frame=None, an
         except Exception as e:
             print("Aviso análisis ropa IA:", e)
             analisis_ropa = None
+    elif analisis_ropa is None and acceso.foto_validacion:
+        try:
+            import os
+            import numpy as np
+            from django.conf import settings
+            from usuarios.utils.security import decrypt_bytes
+            p_val = os.path.join(settings.MEDIA_ROOT, acceso.foto_validacion.name)
+            if os.path.exists(p_val):
+                with open(p_val, 'rb') as fp:
+                    raw_val = fp.read()
+                try:
+                    raw_val = decrypt_bytes(raw_val)
+                except Exception:
+                    pass
+                img_dec = cv2.imdecode(np.frombuffer(raw_val, np.uint8), cv2.IMREAD_COLOR)
+                if img_dec is not None:
+                    analisis_ropa = analizar_vestimenta_individual(img_dec)
+        except Exception as e:
+            print("Aviso análisis ropa IA desde foto_validacion:", e)
+            analisis_ropa = None
 
     if es_egreso:
         # Buscar visita activa por persona o nombre

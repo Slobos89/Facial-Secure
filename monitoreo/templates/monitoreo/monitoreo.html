@@ -723,12 +723,13 @@ function dibujarOverlaysCliente(rostros, sourceW, sourceH) {
             });
         }
 
-        // 3. Badge táctico superior (Identidad + % Coincidencia)
-        let labelText = `${r.nombre} (${Math.round(r.coincidencia)}%)`;
+        // 3. Badge táctico superior (Identidad + % Coincidencia + Tipo de Usuario)
+        const tipoTag = r.tipo ? ` • ${r.tipo}` : '';
+        let labelText = `${r.nombre} (${Math.round(r.coincidencia)}%)${tipoTag}`;
         if (r.es_alerta_interno) {
             labelText = `🚨 DENEGADO [INTERNO]: ${r.nombre} (${Math.round(r.coincidencia)}%)`;
         } else if (esSpoofing) {
-            labelText = `${r.nombre} (Sim: ${Math.round(r.coincidencia)}% → BLOQUEADO)`;
+            labelText = `${r.nombre} (${Math.round(r.coincidencia)}%)${tipoTag} → BLOQUEADO`;
         }
         ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
         const textWidth = ctx.measureText(labelText).width;

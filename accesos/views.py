@@ -27,8 +27,10 @@ def accesos(request):
     busqueda = request.GET.get('buscar', '').strip()
     hoy = now().date()
 
-    # 1. QUERY DE ACCESOS GENERALES
+    # 1. QUERY DE ACCESOS GENERALES (Muestra registros ya validados/resueltos salvo filtro explícito por Revisión)
     queryset = Acceso.objects.select_related('persona').all()
+    if resultado_filtro != 'REVISION':
+        queryset = queryset.exclude(resultado='REVISION', resuelto=False)
 
     # Filtro por período
     if periodo == 'hoy':
@@ -153,6 +155,8 @@ def accesos_ajax(request):
     hoy = now().date()
 
     accesos_qs = Acceso.objects.select_related('persona').all()
+    if resultado_filtro != 'REVISION':
+        accesos_qs = accesos_qs.exclude(resultado='REVISION', resuelto=False)
 
     if periodo == 'hoy':
         accesos_qs = accesos_qs.filter(fecha_hora__date=hoy)
