@@ -104,11 +104,14 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
 
     #networkCanvas {
         width: 100%;
-        height: 380px;
+        height: 540px;
+        display: block;
         background: radial-gradient(circle at center, #1e293b 0%, #0a0f1d 100%);
         border-radius: 12px;
         border: 1px solid #334155;
-        cursor: crosshair;
+        cursor: grab;
+        touch-action: none;
+        user-select: none;
     }
 
     /* Tabla y Badges */
@@ -248,7 +251,7 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
                     <span>🕸️</span> Topología de Red: Grafo de Conexiones Visitante - Interno
                 </h3>
                 <small style="color: #94a3b8; font-size: 12px;">
-                    Interactivo: arrastra los nodos con el mouse o haz clic sobre un sujeto/interno para aislar su red de vínculos.
+                    Interactivo: arrastra el fondo para mover todo el grafo, usa la rueda para hacer zoom, arrastra un nodo para reubicarlo o haz clic para aislar sus vínculos.
                 </small>
             </div>
             <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
@@ -270,7 +273,16 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
                         <span>Interno / Pabellón</span>
                     </div>
                 </div>
-                <div style="display: flex; gap: 6px;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" onclick="zoomGraph(1.2)" title="Acercar" style="background: #1e293b; color: #e2e8f0; border: 1px solid #475569; padding: 5px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                        ＋
+                    </button>
+                    <button type="button" onclick="zoomGraph(0.83)" title="Alejar" style="background: #1e293b; color: #e2e8f0; border: 1px solid #475569; padding: 5px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">
+                        －
+                    </button>
+                    <button type="button" onclick="fitGraphToView()" title="Centrar vista" style="background: #1e293b; color: #e2e8f0; border: 1px solid #475569; padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
+                        🎯 Centrar
+                    </button>
                     <button type="button" onclick="resetGraphLayout()" style="background: #1e293b; color: #e2e8f0; border: 1px solid #475569; padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
                         🔄 Reorganizar
                     </button>
@@ -285,7 +297,7 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
         </div>
 
         <div style="position: relative;">
-            <canvas id="networkCanvas" style="height: 430px; cursor: grab;"></canvas>
+            <canvas id="networkCanvas" style="height: 540px; cursor: grab;"></canvas>
             <!-- Tarjeta Flotante Inspector de Nodo -->
             <div id="nodeInspectorCard" style="display: none; position: absolute; top: 14px; right: 14px; width: 280px; background: rgba(15, 23, 42, 0.94); border: 1px solid #475569; border-radius: 12px; padding: 14px; color: #f8fafc; box-shadow: 0 10px 25px rgba(0,0,0,0.5); backdrop-filter: blur(6px); pointer-events: none; z-index: 10;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
@@ -435,48 +447,106 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
     let hoveredNode = null;
     let selectedNode = null;
     let draggingNode = null;
+    let isPanning = false;
+    let panStartX = 0;
+    let panStartY = 0;
+    let panOriginX = 0;
+    let panOriginY = 0;
     let dragMoved = false;
     let pulseTick = 0;
 
+    // Transformación independiente de cámara del grafo (pan + zoom)
+    let panX = 0;
+    let panY = 0;
+    let zoom = 1.0;
+
+    function screenToWorld(sx, sy) {
+        return {
+            x: (sx - panX) / zoom,
+            y: (sy - panY) / zoom
+        };
+    }
+
     function resizeCanvas() {
-        canvas.width = canvas.parentElement.clientWidth || 900;
-        canvas.height = 430;
+        canvas.width = canvas.parentElement.clientWidth || 960;
+        canvas.height = 540;
     }
     resizeCanvas();
 
+    function fitGraphToView() {
+        if (nodes.length === 0) {
+            panX = 0;
+            panY = 0;
+            zoom = 1.0;
+            return;
+        }
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        nodes.forEach(n => {
+            minX = Math.min(minX, n.x - 110);
+            maxX = Math.max(maxX, n.x + 110);
+            minY = Math.min(minY, n.y - 70);
+            maxY = Math.max(maxY, n.y + 85);
+        });
+        const worldW = Math.max(200, maxX - minX);
+        const worldH = Math.max(200, maxY - minY);
+        const padX = 50;
+        const padY = 48;
+        const scaleX = (canvas.width - padX * 2) / worldW;
+        const scaleY = (canvas.height - padY * 2) / worldH;
+        zoom = Math.max(0.45, Math.min(1.05, Math.min(scaleX, scaleY)));
+        const worldCX = (minX + maxX) / 2;
+        const worldCY = (minY + maxY) / 2;
+        panX = canvas.width / 2 - worldCX * zoom;
+        panY = canvas.height / 2 - worldCY * zoom;
+    }
+
     function initPositions() {
-        const cx = canvas.width / 2;
-        const cy = canvas.height / 2;
         const visitors = nodes.filter(n => n.tipo === 'visitante');
         const inmates = nodes.filter(n => n.tipo === 'interno');
 
-        // Distribuir visitantes e internos en dos hemisferios/anillos para claridad inmediata
+        // Separación amplia entre nodos y columnas para que no se monten nombres ni etiquetas
+        const rowGap = 135;
+        const colHalfDist = 290;
+
+        const vTotalH = Math.max(0, (visitors.length - 1) * rowGap);
         visitors.forEach((n, idx) => {
-            const spread = Math.min(canvas.height * 0.72, 300);
-            const step = visitors.length > 1 ? spread / (visitors.length - 1) : 0;
-            n.x = canvas.width * 0.27 + (idx % 2 === 0 ? -28 : 28);
-            n.y = (cy - spread / 2) + idx * step;
+            n.x = -colHalfDist + (idx % 2 === 0 ? -65 : 65);
+            n.y = -vTotalH / 2 + idx * rowGap;
             n.vx = 0;
             n.vy = 0;
+            n.pinned = false;
             nodeMap[n.id] = n;
         });
 
+        const iTotalH = Math.max(0, (inmates.length - 1) * rowGap);
         inmates.forEach((n, idx) => {
-            const spread = Math.min(canvas.height * 0.72, 300);
-            const step = inmates.length > 1 ? spread / (inmates.length - 1) : 0;
-            n.x = canvas.width * 0.73 + (idx % 2 === 0 ? 28 : -28);
-            n.y = (cy - spread / 2) + idx * step;
+            n.x = colHalfDist + (idx % 2 === 0 ? 65 : -65);
+            n.y = -iTotalH / 2 + idx * rowGap;
             n.vx = 0;
             n.vy = 0;
+            n.pinned = false;
             nodeMap[n.id] = n;
         });
+
+        fitGraphToView();
     }
 
     initPositions();
     window.addEventListener('resize', () => {
         resizeCanvas();
-        initPositions();
+        fitGraphToView();
     });
+
+    window.fitGraphToView = fitGraphToView;
+
+    window.zoomGraph = function(factor, centerX, centerY) {
+        const cx = (centerX !== undefined) ? centerX : canvas.width / 2;
+        const cy = (centerY !== undefined) ? centerY : canvas.height / 2;
+        const before = screenToWorld(cx, cy);
+        zoom = Math.max(0.35, Math.min(2.4, zoom * factor));
+        panX = cx - before.x * zoom;
+        panY = cy - before.y * zoom;
+    };
 
     window.resetGraphLayout = function() {
         clearNodeSelection();
@@ -569,10 +639,12 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
             : 'Sin vínculos registrados.';
     }
 
-    function findNodeAt(mx, my) {
+    function findNodeAt(sx, sy) {
+        const wpt = screenToWorld(sx, sy);
+        const hitPad = 8 / zoom;
         for (let i = nodes.length - 1; i >= 0; i--) {
             const n = nodes[i];
-            if (Math.hypot(n.x - mx, n.y - my) <= n.size + 6) {
+            if (Math.hypot(n.x - wpt.x, n.y - wpt.y) <= (n.size || 18) + hitPad) {
                 return n;
             }
         }
@@ -580,6 +652,7 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
     }
 
     canvas.addEventListener('mousedown', (e) => {
+        e.preventDefault();
         const rect = canvas.getBoundingClientRect();
         const mx = e.clientX - rect.left;
         const my = e.clientY - rect.top;
@@ -588,23 +661,49 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
         if (hit) {
             draggingNode = hit;
             canvas.style.cursor = 'grabbing';
+        } else {
+            // Mover la posición del grafo completo independientemente de los nodos
+            isPanning = true;
+            panStartX = mx;
+            panStartY = my;
+            panOriginX = panX;
+            panOriginY = panY;
+            canvas.style.cursor = 'grabbing';
         }
     });
 
-    canvas.addEventListener('mousemove', (e) => {
+    window.addEventListener('mousemove', (e) => {
+        if (!draggingNode && !isPanning) return;
         const rect = canvas.getBoundingClientRect();
         const mx = e.clientX - rect.left;
         const my = e.clientY - rect.top;
 
         if (draggingNode) {
             dragMoved = true;
-            draggingNode.x = Math.max(40, Math.min(canvas.width - 40, mx));
-            draggingNode.y = Math.max(40, Math.min(canvas.height - 50, my));
+            const wpt = screenToWorld(mx, my);
+            draggingNode.x = wpt.x;
+            draggingNode.y = wpt.y;
             draggingNode.vx = 0;
             draggingNode.vy = 0;
+            draggingNode.pinned = true;
             updateInspector(draggingNode);
             return;
         }
+
+        if (isPanning) {
+            const dx = mx - panStartX;
+            const dy = my - panStartY;
+            if (Math.hypot(dx, dy) > 3) dragMoved = true;
+            panX = panOriginX + dx;
+            panY = panOriginY + dy;
+        }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+        if (draggingNode || isPanning) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
 
         hoveredNode = findNodeAt(mx, my);
         canvas.style.cursor = hoveredNode ? 'pointer' : 'grab';
@@ -626,12 +725,28 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
             draggingNode = null;
             canvas.style.cursor = hoveredNode ? 'pointer' : 'grab';
         }
+        if (isPanning) {
+            if (!dragMoved && selectedNode) {
+                clearNodeSelection();
+            }
+            isPanning = false;
+            canvas.style.cursor = hoveredNode ? 'pointer' : 'grab';
+        }
     });
+
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        window.zoomGraph(factor, mx, my);
+    }, { passive: false });
 
     function stepPhysics() {
         if (!physicsEnabled || nodes.length <= 1) return;
 
-        // Repulsión suave entre todos los nodos
+        // Repulsión amplia entre todos los nodos para evitar amontonamiento y cruce de textos
         for (let i = 0; i < nodes.length; i++) {
             for (let j = i + 1; j < nodes.length; j++) {
                 const a = nodes[i];
@@ -639,18 +754,18 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
                 let dx = b.x - a.x;
                 let dy = b.y - a.y;
                 let dist = Math.hypot(dx, dy) || 1;
-                const minDist = 115;
+                const minDist = 195;
                 if (dist < minDist) {
-                    const force = ((minDist - dist) / minDist) * 0.45;
+                    const force = ((minDist - dist) / minDist) * 0.9;
                     const fx = (dx / dist) * force;
                     const fy = (dy / dist) * force;
-                    if (a !== draggingNode) { a.vx -= fx; a.vy -= fy; }
-                    if (b !== draggingNode) { b.vx += fx; b.vy += fy; }
+                    if (a !== draggingNode && !a.pinned) { a.vx -= fx; a.vy -= fy; }
+                    if (b !== draggingNode && !b.pinned) { b.vx += fx; b.vy += fy; }
                 }
             }
         }
 
-        // Atracción elástica en aristas y separación horizontal Visitante (izq) vs Interno (der)
+        // Atracción elástica suave manteniendo distancia cómoda en aristas
         edges.forEach(e => {
             const s = nodeMap[e.source];
             const t = nodeMap[e.target];
@@ -658,51 +773,59 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
             const dx = t.x - s.x;
             const dy = t.y - s.y;
             const dist = Math.hypot(dx, dy) || 1;
-            const ideal = 250;
-            const diff = (dist - ideal) * 0.003;
+            const ideal = 440;
+            const diff = (dist - ideal) * 0.0022;
             const fx = (dx / dist) * diff;
             const fy = (dy / dist) * diff;
-            if (s !== draggingNode) { s.vx += fx; s.vy += fy; }
-            if (t !== draggingNode) { t.vx -= fx; t.vy -= fy; }
+            if (s !== draggingNode && !s.pinned) { s.vx += fx; s.vy += fy; }
+            if (t !== draggingNode && !t.pinned) { t.vx -= fx; t.vy -= fy; }
         });
 
         nodes.forEach(n => {
-            if (n === draggingNode) return;
-            const targetX = n.tipo === 'visitante' ? canvas.width * 0.28 : canvas.width * 0.72;
-            n.vx += (targetX - n.x) * 0.008;
-            n.vy += (canvas.height / 2 - n.y) * 0.002;
-            n.vx *= 0.84;
-            n.vy *= 0.84;
-            n.x = Math.max(55, Math.min(canvas.width - 55, n.x + n.vx));
-            n.y = Math.max(45, Math.min(canvas.height - 55, n.y + n.vy));
+            if (n === draggingNode || n.pinned) return;
+            const targetX = n.tipo === 'visitante' ? -290 : 290;
+            n.vx += (targetX - n.x) * 0.006;
+            n.vy += (0 - n.y) * 0.0008;
+            n.vx *= 0.82;
+            n.vy *= 0.82;
+            n.x += n.vx;
+            n.y += n.vy;
         });
     }
 
     function drawBackgroundGrid() {
         ctx.save();
-        ctx.strokeStyle = 'rgba(51, 65, 85, 0.25)';
+        ctx.strokeStyle = 'rgba(51, 65, 85, 0.28)';
         ctx.lineWidth = 1;
-        const step = 40;
-        for (let x = 0; x < canvas.width; x += step) {
+        const step = Math.max(24, 48 * zoom);
+        const offsetX = ((panX % step) + step) % step;
+        const offsetY = ((panY % step) + step) % step;
+        for (let x = offsetX; x < canvas.width; x += step) {
             ctx.beginPath();
             ctx.moveTo(x, 0);
             ctx.lineTo(x, canvas.height);
             ctx.stroke();
         }
-        for (let y = 0; y < canvas.height; y += step) {
+        for (let y = offsetY; y < canvas.height; y += step) {
             ctx.beginPath();
             ctx.moveTo(0, y);
             ctx.lineTo(canvas.width, y);
             ctx.stroke();
         }
 
-        // Etiquetas de columna (Zona Visitantes vs Zona Módulos/Internos)
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+        // Etiquetas fijas de columna (Zona Visitantes vs Zona Módulos/Internos)
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.52)';
         ctx.font = 'bold 11px Inter, sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText('ZONA EXTERNA: VISITANTES AUDITADOS', 18, 24);
         ctx.textAlign = 'right';
         ctx.fillText('ZONA INTERNA: POBLACIÓN PENAL & MÓDULOS', canvas.width - 18, 24);
+
+        // Indicador sutil de zoom y paneo en esquina inferior izquierda
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.font = '600 10.5px Inter, sans-serif';
+        ctx.fillText(`Zoom: ${Math.round(zoom * 100)}%  •  Arrastra el fondo para mover el grafo`, 18, canvas.height - 14);
         ctx.restore();
     }
 
@@ -722,6 +845,11 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
 
         const focusNode = selectedNode || hoveredNode;
         const focusSet = focusNode ? getConnectedSet(focusNode).connectedIds : null;
+
+        // Aplicar transformación de cámara (pan + zoom) para aristas y nodos
+        ctx.save();
+        ctx.translate(panX, panY);
+        ctx.scale(zoom, zoom);
 
         // 1. Dibujar Aristas (Conexiones)
         edges.forEach((edge, idx) => {
@@ -817,6 +945,9 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
             }
             ctx.restore();
         });
+
+        // Restaurar transformación de cámara (pan + zoom)
+        ctx.restore();
 
         requestAnimationFrame(drawGraph);
     }
