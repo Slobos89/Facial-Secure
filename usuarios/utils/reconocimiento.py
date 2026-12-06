@@ -53,11 +53,11 @@ def entrenar_modelo():
             persona.save(update_fields=['embedding_facial', 'biometria_facial'])
             print(f"EMBEDDING DEEP LEARNING ACTUALIZADO PARA: {persona.nombre} {persona.apellido} ({len(features_list)} muestras)")
 
-    # Zero-Knowledge: Destrucción total de capturas temporales crudas
+    # Zero-Knowledge: Destrucción total de capturas temporales crudas (disco + PostgreSQL)
     for rostro_db in dataset:
-        if hasattr(rostro_db.imagen, 'path') and os.path.exists(rostro_db.imagen.path):
+        if rostro_db.imagen:
             try:
-                os.remove(rostro_db.imagen.path)
+                rostro_db.imagen.delete(save=False)
             except Exception:
                 pass
 

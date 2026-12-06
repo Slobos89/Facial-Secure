@@ -790,9 +790,14 @@ def reenrolar_rostro(request, persona_id):
     if contador > 0:
         if primer_rostro_bytes:
             from usuarios.utils.security import encrypt_bytes
-            if persona.foto and hasattr(persona.foto, 'path') and os.path.exists(persona.foto.path):
+            if persona.foto:
                 try:
-                    os.remove(persona.foto.path)
+                    persona.foto.delete(save=False)
+                except Exception:
+                    pass
+            if persona.foto_rostro:
+                try:
+                    persona.foto_rostro.delete(save=False)
                 except Exception:
                     pass
             filename = f"perfil_{persona.id}_{uuid.uuid4().hex[:6]}.jpg"
@@ -901,26 +906,40 @@ from django.http import HttpResponse, Http404
 import os
 from django.conf import settings
 from .utils.security import decrypt_bytes
+from .storage import leer_bytes_media
 
 @login_required
 def ver_foto_segura(request, ruta):
-    ruta_completa = os.path.join(settings.MEDIA_ROOT, ruta)
-    
-    if not os.path.exists(ruta_completa):
+    datos, content_type = leer_bytes_media(ruta)
+    if datos is None:
         raise Http404('Imagen no encontrada')
-        
+
     try:
-        with open(ruta_completa, 'rb') as f:
-            datos = f.read()
-            
+        datos_descifrados = decrypt_bytes(datos)
+    except Exception:
+        datos_descifrados = datos
+
+    resp = HttpResponse(datos_descifrados, content_type=content_type or 'image/jpeg')
+    resp['Cache-Control'] = 'private, max-age=3600'
+    return resp
+
+
+def servir_media_persistente(request, path):
+    """Sirve archivos bajo /media/ desde PostgreSQL (ArchivoMedia) con fallback a disco MEDIA_ROOT."""
+    datos, content_type = leer_bytes_media(path)
+    if datos is None:
+        raise Http404('Archivo multimedia no encontrado')
+
+    # Si el archivo estuviera cifrado con Fernet (prefijo gAAAAA), descifrarlo al vuelo
+    if datos.startswith(b'gAAAAA'):
         try:
-            datos_descifrados = decrypt_bytes(datos)
+            datos = decrypt_bytes(datos)
         except Exception:
-            datos_descifrados = datos
-            
-        return HttpResponse(datos_descifrados, content_type='image/jpeg')
-    except Exception as e:
-        raise Http404('Error leyendo archivo')
+            pass
+
+    resp = HttpResponse(datos, content_type=content_type or 'image/jpeg')
+    resp['Cache-Control'] = 'private, max-age=3600'
+    return resp
 
 
 from django.views.decorators.csrf import csrf_exempt

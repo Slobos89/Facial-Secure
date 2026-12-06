@@ -192,14 +192,11 @@ def sincronizar_visita_externa_desde_acceso(acceso, usuario=None, frame=None, an
             analisis_ropa = None
     elif analisis_ropa is None and acceso.foto_validacion:
         try:
-            import os
             import numpy as np
-            from django.conf import settings
             from usuarios.utils.security import decrypt_bytes
-            p_val = os.path.join(settings.MEDIA_ROOT, acceso.foto_validacion.name)
-            if os.path.exists(p_val):
-                with open(p_val, 'rb') as fp:
-                    raw_val = fp.read()
+            from usuarios.storage import leer_bytes_media
+            raw_val, _ = leer_bytes_media(acceso.foto_validacion.name)
+            if raw_val:
                 try:
                     raw_val = decrypt_bytes(raw_val)
                 except Exception:
@@ -241,14 +238,11 @@ def sincronizar_visita_externa_desde_acceso(acceso, usuario=None, frame=None, an
                     print("Error guardando foto_egreso:", e)
             elif acceso.foto_validacion:
                 try:
-                    import os
                     import numpy as np
-                    from django.conf import settings
                     from usuarios.utils.security import decrypt_bytes
-                    p_val = os.path.join(settings.MEDIA_ROOT, acceso.foto_validacion.name)
-                    if os.path.exists(p_val):
-                        with open(p_val, 'rb') as fp:
-                            raw_val = fp.read()
+                    from usuarios.storage import leer_bytes_media
+                    raw_val, _ = leer_bytes_media(acceso.foto_validacion.name)
+                    if raw_val:
                         try:
                             raw_val = decrypt_bytes(raw_val)
                         except Exception:
@@ -342,13 +336,10 @@ def sincronizar_visita_externa_desde_acceso(acceso, usuario=None, frame=None, an
                 print("Error guardando foto_ingreso en visita:", e)
         elif acceso.foto_validacion:
             try:
-                import os
-                from django.conf import settings
                 from usuarios.utils.security import decrypt_bytes
-                p_val = os.path.join(settings.MEDIA_ROOT, acceso.foto_validacion.name)
-                if os.path.exists(p_val):
-                    with open(p_val, 'rb') as fp:
-                        raw_val = fp.read()
+                from usuarios.storage import leer_bytes_media
+                raw_val, _ = leer_bytes_media(acceso.foto_validacion.name)
+                if raw_val:
                     try:
                         raw_val = decrypt_bytes(raw_val)
                     except Exception:

@@ -394,3 +394,20 @@ class ConfiguracionCamara(models.Model):
                 activa=True
             )
         return cam
+
+
+class ArchivoMedia(models.Model):
+    """Almacenamiento persistente en PostgreSQL para archivos multimedia (fotos de usuarios, validaciones y visitas).
+    Evita pérdida de miniaturas en despliegues con disco efímero (Render)."""
+    ruta = models.CharField(max_length=500, unique=True, db_index=True)
+    contenido = models.BinaryField()
+    content_type = models.CharField(max_length=120, default='image/jpeg')
+    tamano = models.PositiveIntegerField(default=0)
+    actualizado = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Archivo Multimedia Persistente"
+        verbose_name_plural = "Archivos Multimedia Persistentes"
+
+    def __str__(self):
+        return f"{self.ruta} ({self.tamano} bytes)"
