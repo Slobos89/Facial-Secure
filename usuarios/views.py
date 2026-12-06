@@ -708,17 +708,31 @@ def editar_usuario(request, persona_id):
 @login_required
 def reenrolar_rostro(request, persona_id):
 
+    persona = get_object_or_404(
+        Persona,
+        id=persona_id
+    )
+
+    if request.method == 'GET':
+        from .models import ConfiguracionCamara
+        camaras = ConfiguracionCamara.objects.filter(activa=True).order_by('id')
+        primer_rostro = persona.rostros.first()
+        return render(
+            request,
+            'usuarios/reenrolar_rostro.html',
+            {
+                'persona': persona,
+                'primer_rostro': primer_rostro,
+                'camaras': camaras,
+            }
+        )
+
     if request.method != 'POST':
 
         return JsonResponse({
             'success': False,
             'error': 'Método no permitido'
-        })
-
-    persona = get_object_or_404(
-        Persona,
-        id=persona_id
-    )
+        }, status=405)
 
     capturas_json = request.POST.get(
         'capturas'

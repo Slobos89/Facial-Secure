@@ -1,0 +1,438 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}
+Reenrolamiento Facial IA | {{ persona.nombre }} {{ persona.apellido }}
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.face-enroll-card {
+    max-width: 680px;
+    margin: 20px auto;
+    background: #ffffff;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+}
+
+.fe-header {
+    background: #0f172a;
+    color: #ffffff;
+    padding: 18px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.fe-camera-box {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    background: #0f172a;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.fe-camera-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: #cbd5e1;
+    text-align: center;
+    padding: 20px;
+}
+
+.fe-live-badge {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(15, 23, 42, 0.82);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 5px 10px;
+    border-radius: 999px;
+    display: none;
+    align-items: center;
+    gap: 6px;
+    letter-spacing: 0.4px;
+}
+
+.fe-pulse-dot {
+    width: 8px;
+    height: 8px;
+    background: #22c55e;
+    border-radius: 50%;
+    animation: fePulse 1.3s infinite;
+}
+
+@keyframes fePulse {
+    0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+    70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+
+.fe-progress-track {
+    background: #e2e8f0;
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.fe-progress-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #2563eb, #10b981);
+    transition: width 0.35s ease;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="face-enroll-card">
+    <div class="fe-header">
+        <div>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 800;">📷 Reenrolamiento Biométrico Facial IA</h3>
+            <span style="font-size: 12px; opacity: 0.8;">Extracción YuNet + SFace 128-D (Zero-Knowledge)</span>
+        </div>
+        <a href="{% url 'usuarios' %}" style="color: #cbd5e1; text-decoration: none; font-size: 13px; font-weight: 600;">← Volver a Usuarios</a>
+    </div>
+
+    <div style="padding: 24px; display: flex; flex-direction: column; gap: 16px;">
+        {% csrf_token %}
+
+        <!-- PERFIL RESUMEN -->
+        <div style="display: flex; gap: 14px; align-items: center; background: #f8fafc; padding: 12px 16px; border-radius: 10px; border: 1px solid #e2e8f0;">
+            <div style="width: 52px; height: 52px; border-radius: 8px; overflow: hidden; background: #0f172a; flex-shrink: 0;">
+                {% if persona.foto %}
+                    <img id="fe-user-thumb" src="/media/secure/{{ persona.foto.name }}?v={% now 'U' %}" alt="Foto" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='{% static 'img/no-face.jpg' %}'">
+                {% elif primer_rostro and primer_rostro.imagen %}
+                    <img id="fe-user-thumb" src="/media/secure/{{ primer_rostro.imagen.name }}?v={% now 'U' %}" alt="Foto" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='{% static 'img/no-face.jpg' %}'">
+                {% else %}
+                    <img id="fe-user-thumb" src="{% static 'img/no-face.jpg' %}" alt="Sin foto" style="width: 100%; height: 100%; object-fit: cover;">
+                {% endif %}
+            </div>
+            <div style="flex: 1;">
+                <h4 style="margin: 0; font-size: 15px; font-weight: 800; color: #0f172a;">{{ persona.nombre }} {{ persona.apellido }}</h4>
+                <span style="font-size: 12px; color: #64748b; font-weight: 600;">RUT: {{ persona.rut }} • {{ persona.get_tipo_persona_display }}</span>
+            </div>
+            <span style="font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: {% if persona.biometria_facial %}#dcfce7; color: #15803d;{% else %}#fef3c7; color: #b45309;{% endif %}">
+                {% if persona.biometria_facial %}Biometría Activa{% else %}Sin Biometría{% endif %}
+            </span>
+        </div>
+
+        <!-- SELECTOR DE DISPOSITIVO DE VIDEO -->
+        <div>
+            <label for="select-camara-reenrol" style="font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; display: block; margin-bottom: 6px;">
+                📹 Seleccionar Dispositivo de Video:
+            </label>
+            <select id="select-camara-reenrol" onchange="cambiarDispositivoReenrol()" style="width: 100%; height: 40px; font-size: 13px; padding: 0 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 600; color: #0f172a;">
+                <optgroup label="💻 Cámaras del Navegador / USB / Iriun" id="optgroup-browser-cams">
+                    <option value="browser:default">📹 Cámara Local / Predeterminada</option>
+                </optgroup>
+                <optgroup label="📡 Cámaras Asignadas en Servidor / Red IP" id="optgroup-server-cams">
+                    {% for c in camaras %}
+                        <option value="server:{{ c.id }}">
+                            {{ c.nombre }} ({% if c.tipo == 'ip_camera' or c.tipo == 'ip_yoosee' %}IP {{ c.ip }}{% else %}Webcam #{{ c.webcam_index }}{% endif %})
+                        </option>
+                    {% endfor %}
+                </optgroup>
+            </select>
+        </div>
+
+        <!-- VISOR DE CÁMARA -->
+        <div class="fe-camera-box" id="camera-box">
+            <div id="camera-placeholder" class="fe-camera-placeholder">
+                <div style="font-size: 42px;">📷</div>
+                <span style="font-weight: 700; font-size: 15px; color: #ffffff;">Visor de Reenrolamiento Facial</span>
+                <small style="color: #94a3b8; font-size: 12px;">Seleccione una cámara arriba y presione "Iniciar Cámara" para comenzar.</small>
+            </div>
+
+            <video id="video-local-reenrol" autoplay playsinline muted style="display: none; width: 100%; height: 100%; object-fit: cover;"></video>
+            <canvas id="canvas-local-reenrol" style="display: none;"></canvas>
+            <img id="camera-stream-reenrol" src="" alt="Transmisión Cámara IP" style="display: none; width: 100%; height: 100%; object-fit: cover;">
+
+            <div id="camera-live-badge" class="fe-live-badge">
+                <span class="fe-pulse-dot"></span> CÁMARA ACTIVA EN VIVO
+            </div>
+        </div>
+
+        <!-- PROGRESO E INSTRUCCIÓN -->
+        <div>
+            <div class="fe-progress-track">
+                <div id="progress-fill" class="fe-progress-fill"></div>
+            </div>
+            <p id="capture-status" style="margin: 8px 0 0 0; text-align: center; font-size: 13px; font-weight: 600; color: #334155;">
+                Inicie la cámara para actualizar el perfil biométrico facial (10 muestras).
+            </p>
+        </div>
+
+        <!-- BOTONES DE CONTROL -->
+        <div style="display: flex; gap: 10px;">
+            <button type="button" id="btn-toggle-camara" class="btn btn-primary" onclick="toggleCamaraReenrol()" style="flex: 1; height: 42px; border-radius: 8px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                📹 Iniciar Cámara
+            </button>
+            <button type="button" id="capturar-btn" class="btn btn-success" disabled style="flex: 1; height: 42px; border-radius: 8px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                ⚡ Iniciar Reenrolamiento IA (10 muestras)
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+const cameraPlaceholder = document.getElementById('camera-placeholder');
+const videoLocal = document.getElementById('video-local-reenrol');
+const canvasLocal = document.getElementById('canvas-local-reenrol');
+const cameraStream = document.getElementById('camera-stream-reenrol');
+const cameraBadge = document.getElementById('camera-live-badge');
+const btnToggleCamara = document.getElementById('btn-toggle-camara');
+const capturarBtn = document.getElementById('capturar-btn');
+const progressFill = document.getElementById('progress-fill');
+const captureStatus = document.getElementById('capture-status');
+const selectCamara = document.getElementById('select-camara-reenrol');
+
+let camaraActiva = false;
+let localStream = null;
+let modoActual = 'browser';
+let capturas = [];
+let capturando = false;
+
+const streamUrl = "{% url 'video_feed' %}";
+const capturarFrameUrl = "{% url 'capturar_frame_ip' %}";
+const reenrolarUrl = "/usuarios/reenrolar-rostro/{{ persona.id }}/";
+
+const instrucciones = [
+    'Mire al frente',
+    'Mire levemente a la izquierda',
+    'Mire levemente a la derecha',
+    'Mire hacia arriba',
+    'Mire hacia abajo',
+    'Acérquese un poco',
+    'Aléjese un poco',
+    'Mantenga expresión neutra',
+    'Sonría levemente',
+    'Parpadee naturalmente'
+];
+
+async function listarDispositivosNavegador() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const optGroup = document.getElementById('optgroup-browser-cams');
+        if (!optGroup) return;
+
+        const videoDevices = devices.filter(d => d.kind === 'videoinput');
+        if (videoDevices.length > 0) {
+            const currentVal = selectCamara ? selectCamara.value : '';
+            optGroup.innerHTML = videoDevices.map((d, idx) => {
+                const label = d.label || `Cámara Local / USB #${idx + 1}`;
+                return `<option value="browser:${d.deviceId}">📹 ${label}</option>`;
+            }).join('');
+            if (currentVal && Array.from(selectCamara.options).some(o => o.value === currentVal)) {
+                selectCamara.value = currentVal;
+            }
+        }
+    } catch (e) {
+        console.warn('No se pudieron listar dispositivos:', e);
+    }
+}
+
+listarDispositivosNavegador();
+
+function detenerStreamsActuales() {
+    if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+    }
+    videoLocal.srcObject = null;
+    videoLocal.style.display = 'none';
+    cameraStream.src = '';
+    cameraStream.style.display = 'none';
+    cameraBadge.style.display = 'none';
+}
+
+async function iniciarCamaraReenrol() {
+    detenerStreamsActuales();
+    const val = selectCamara ? selectCamara.value : 'browser:default';
+
+    if (val.startsWith('server:')) {
+        modoActual = 'server';
+        const camId = val.split(':')[1];
+        cameraStream.src = `${streamUrl}?cam_id=${encodeURIComponent(camId)}&t=${Date.now()}`;
+        cameraStream.style.display = 'block';
+        cameraPlaceholder.style.display = 'none';
+        cameraBadge.style.display = 'flex';
+        camaraActiva = true;
+    } else {
+        modoActual = 'browser';
+        const deviceId = val.replace('browser:', '');
+        try {
+            const constraints = {
+                video: (deviceId && deviceId !== 'default') ? { deviceId: { exact: deviceId } } : true,
+                audio: false
+            };
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            localStream = stream;
+            videoLocal.srcObject = stream;
+            videoLocal.style.display = 'block';
+            cameraPlaceholder.style.display = 'none';
+            cameraBadge.style.display = 'flex';
+            camaraActiva = true;
+            await listarDispositivosNavegador();
+        } catch (err) {
+            alert('No se pudo acceder a la cámara seleccionada: ' + err.message);
+            cameraPlaceholder.style.display = 'flex';
+            camaraActiva = false;
+            return;
+        }
+    }
+
+    btnToggleCamara.textContent = '⏹ Detener Cámara';
+    btnToggleCamara.style.background = '#64748b';
+    capturarBtn.disabled = false;
+    captureStatus.innerText = 'Cámara activa. Presione "Iniciar Reenrolamiento IA (10 muestras)".';
+}
+
+function toggleCamaraReenrol() {
+    if (camaraActiva) {
+        detenerStreamsActuales();
+        cameraPlaceholder.style.display = 'flex';
+        camaraActiva = false;
+        btnToggleCamara.textContent = '📹 Iniciar Cámara';
+        btnToggleCamara.style.background = '#2563eb';
+        capturarBtn.disabled = true;
+        captureStatus.innerText = 'Cámara detenida. Inicie la cámara para reenrolar.';
+    } else {
+        iniciarCamaraReenrol();
+    }
+}
+
+function cambiarDispositivoReenrol() {
+    if (camaraActiva) {
+        iniciarCamaraReenrol();
+    }
+}
+
+capturarBtn.addEventListener('click', () => {
+    if (capturando || !camaraActiva) return;
+
+    capturas = [];
+    capturando = true;
+    capturarBtn.disabled = true;
+    btnToggleCamara.disabled = true;
+    captureStatus.innerText = 'Iniciando captura de 10 fotogramas faciales...';
+    progressFill.style.width = '0%';
+    progressFill.style.background = 'linear-gradient(90deg, #2563eb, #10b981)';
+
+    let contador = 0;
+    const totalCapturas = 10;
+
+    const intervalo = setInterval(async () => {
+        try {
+            if (modoActual === 'browser') {
+                const ctx = canvasLocal.getContext('2d');
+                canvasLocal.width = 640;
+                canvasLocal.height = 480;
+                ctx.drawImage(videoLocal, 0, 0, canvasLocal.width, canvasLocal.height);
+                capturas.push(canvasLocal.toDataURL('image/jpeg', 0.9));
+                contador++;
+            } else {
+                let capturedFromImg = false;
+                try {
+                    if (cameraStream && cameraStream.naturalWidth > 0) {
+                        const ctx = canvasLocal.getContext('2d');
+                        canvasLocal.width = 640;
+                        canvasLocal.height = 480;
+                        ctx.drawImage(cameraStream, 0, 0, canvasLocal.width, canvasLocal.height);
+                        const imgB64 = canvasLocal.toDataURL('image/jpeg', 0.9);
+                        if (imgB64 && imgB64.length > 100) {
+                            capturas.push(imgB64);
+                            contador++;
+                            capturedFromImg = true;
+                        }
+                    }
+                } catch (e) {}
+
+                if (!capturedFromImg) {
+                    const val = selectCamara ? selectCamara.value : '';
+                    const camId = val.startsWith('server:') ? val.split(':')[1] : '';
+                    const url = camId ? `${capturarFrameUrl}?cam_id=${encodeURIComponent(camId)}` : capturarFrameUrl;
+                    const resp = await fetch(url);
+                    const data = await resp.json();
+                    if (data.success && data.image) {
+                        capturas.push(data.image);
+                        contador++;
+                    }
+                }
+            }
+
+            const porcentaje = (contador / totalCapturas) * 100;
+            progressFill.style.width = porcentaje + '%';
+            const instr = instrucciones[contador - 1] || 'Procesando...';
+            captureStatus.innerText = `Captura ${contador}/${totalCapturas} — ${instr}`;
+
+            if (contador >= totalCapturas) {
+                clearInterval(intervalo);
+                captureStatus.innerText = 'Procesando biometría facial y actualizando embedding 128-D...';
+                await enviarReenrolamiento();
+            }
+        } catch (err) {
+            console.error('Error al capturar fotograma:', err);
+        }
+    }, 2000);
+});
+
+async function enviarReenrolamiento() {
+    try {
+        const csrfInput = document.querySelector('[name=csrfmiddlewaretoken]');
+        const csrf = csrfInput ? csrfInput.value : '{{ csrf_token }}';
+        const resp = await fetch(reenrolarUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrf,
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            body: 'capturas=' + encodeURIComponent(JSON.stringify(capturas))
+        });
+        const data = await resp.json();
+        if (data.success) {
+            detenerStreamsActuales();
+            captureStatus.innerHTML = '✅ <b style="color:#16a34a;">¡Rostro reenrolado y modelo de IA actualizado con éxito!</b>';
+            progressFill.style.background = '#16a34a';
+
+            if (data.foto_url) {
+                const thumb = document.getElementById('fe-user-thumb');
+                if (thumb) thumb.src = data.foto_url + '?t=' + Date.now();
+            }
+
+            setTimeout(() => {
+                window.location.href = "{% url 'usuarios' %}";
+            }, 1300);
+        } else {
+            alert('Error en reenrolamiento: ' + (data.error || 'No se detectó un rostro nítido en las tomas.'));
+            capturando = false;
+            capturarBtn.disabled = false;
+            btnToggleCamara.disabled = false;
+            captureStatus.innerText = 'Intente nuevamente posicionando el rostro frente a la cámara.';
+        }
+    } catch (err) {
+        console.error(err);
+        alert('Error al comunicarse con el servidor.');
+        capturando = false;
+        capturarBtn.disabled = false;
+        btnToggleCamara.disabled = false;
+    }
+}
+
+window.addEventListener('beforeunload', detenerStreamsActuales);
+</script>
+{% endblock %}
