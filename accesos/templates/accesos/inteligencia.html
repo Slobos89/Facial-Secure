@@ -104,7 +104,7 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
 
     #networkCanvas {
         width: 100%;
-        height: 540px;
+        height: 580px;
         display: block;
         background: radial-gradient(circle at center, #1e293b 0%, #0a0f1d 100%);
         border-radius: 12px;
@@ -286,8 +286,8 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
                     <button type="button" onclick="resetGraphLayout()" style="background: #1e293b; color: #e2e8f0; border: 1px solid #475569; padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
                         🔄 Reorganizar
                     </button>
-                    <button type="button" id="btnTogglePhysics" onclick="toggleGraphPhysics()" style="background: #1e3a8a; color: #93c5fd; border: 1px solid #3b82f6; padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
-                        ⚡ Física: ON
+                    <button type="button" id="btnTogglePhysics" onclick="toggleGraphPhysics()" style="background: #334155; color: #cbd5e1; border: 1px solid #475569; padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
+                        ⏸️ Física: OFF
                     </button>
                     <button type="button" id="btnClearSelection" onclick="clearNodeSelection()" style="display: none; background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; padding: 5px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">
                         ✖ Quitar Filtro Nodo
@@ -297,7 +297,7 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
         </div>
 
         <div style="position: relative;">
-            <canvas id="networkCanvas" style="height: 540px; cursor: grab;"></canvas>
+            <canvas id="networkCanvas" style="height: 580px; cursor: grab;"></canvas>
             <!-- Tarjeta Flotante Inspector de Nodo -->
             <div id="nodeInspectorCard" style="display: none; position: absolute; top: 14px; right: 14px; width: 280px; background: rgba(15, 23, 42, 0.94); border: 1px solid #475569; border-radius: 12px; padding: 14px; color: #f8fafc; box-shadow: 0 10px 25px rgba(0,0,0,0.5); backdrop-filter: blur(6px); pointer-events: none; z-index: 10;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
@@ -443,7 +443,7 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
     const edges = grafoData.edges || [];
     const nodeMap = {};
 
-    let physicsEnabled = true;
+    let physicsEnabled = false;
     let hoveredNode = null;
     let selectedNode = null;
     let draggingNode = null;
@@ -460,6 +460,27 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
     let panY = 0;
     let zoom = 1.0;
 
+    function truncateText(str, maxLen) {
+        if (!str) return '';
+        return str.length > maxLen ? str.slice(0, maxLen - 1).trimEnd() + '…' : str;
+    }
+
+    function cubicPoint(p0, p1, p2, p3, t) {
+        const u = 1 - t;
+        return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
+    }
+
+    function drawRoundedRect(x, y, w, h, r) {
+        const rr = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rr, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rr);
+        ctx.arcTo(x + w, y + h, x, y + h, rr);
+        ctx.arcTo(x, y + h, x, y, rr);
+        ctx.arcTo(x, y, x + w, y, rr);
+        ctx.closePath();
+    }
+
     function screenToWorld(sx, sy) {
         return {
             x: (sx - panX) / zoom,
@@ -469,7 +490,7 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
 
     function resizeCanvas() {
         canvas.width = canvas.parentElement.clientWidth || 960;
-        canvas.height = 540;
+        canvas.height = 580;
     }
     resizeCanvas();
 
@@ -482,15 +503,17 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
         }
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         nodes.forEach(n => {
-            minX = Math.min(minX, n.x - 110);
-            maxX = Math.max(maxX, n.x + 110);
-            minY = Math.min(minY, n.y - 70);
-            maxY = Math.max(maxY, n.y + 85);
+            const leftExt = n.tipo === 'visitante' ? 235 : 50;
+            const rightExt = n.tipo === 'interno' ? 245 : 50;
+            minX = Math.min(minX, n.x - leftExt);
+            maxX = Math.max(maxX, n.x + rightExt);
+            minY = Math.min(minY, n.y - 46);
+            maxY = Math.max(maxY, n.y + 46);
         });
-        const worldW = Math.max(200, maxX - minX);
+        const worldW = Math.max(300, maxX - minX);
         const worldH = Math.max(200, maxY - minY);
-        const padX = 50;
-        const padY = 48;
+        const padX = 36;
+        const padY = 44;
         const scaleX = (canvas.width - padX * 2) / worldW;
         const scaleY = (canvas.height - padY * 2) / worldH;
         zoom = Math.max(0.45, Math.min(1.05, Math.min(scaleX, scaleY)));
@@ -504,24 +527,39 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
         const visitors = nodes.filter(n => n.tipo === 'visitante');
         const inmates = nodes.filter(n => n.tipo === 'interno');
 
-        // Separación amplia entre nodos y columnas para que no se monten nombres ni etiquetas
-        const rowGap = 135;
-        const colHalfDist = 290;
+        // Columnas limpias y muy separadas; textos hacia afuera para dejar el canal central libre
+        const rowGap = 104;
+        const colHalfDist = 270;
 
         const vTotalH = Math.max(0, (visitors.length - 1) * rowGap);
         visitors.forEach((n, idx) => {
-            n.x = -colHalfDist + (idx % 2 === 0 ? -65 : 65);
+            n.x = -colHalfDist;
             n.y = -vTotalH / 2 + idx * rowGap;
+            n.anchorX = n.x;
+            n.anchorY = n.y;
             n.vx = 0;
             n.vy = 0;
             n.pinned = false;
             nodeMap[n.id] = n;
         });
 
+        // Ordenar internos por baricentro vertical de los visitantes conectados para minimizar cruces
+        inmates.forEach(inm => {
+            const linkedYs = [];
+            edges.forEach(e => {
+                if (e.target === inm.id && nodeMap[e.source]) linkedYs.push(nodeMap[e.source].y);
+                if (e.source === inm.id && nodeMap[e.target]) linkedYs.push(nodeMap[e.target].y);
+            });
+            inm._baryY = linkedYs.length ? linkedYs.reduce((a, b) => a + b, 0) / linkedYs.length : 0;
+        });
+        inmates.sort((a, b) => a._baryY - b._baryY);
+
         const iTotalH = Math.max(0, (inmates.length - 1) * rowGap);
         inmates.forEach((n, idx) => {
-            n.x = colHalfDist + (idx % 2 === 0 ? 65 : -65);
+            n.x = colHalfDist;
             n.y = -iTotalH / 2 + idx * rowGap;
+            n.anchorX = n.x;
+            n.anchorY = n.y;
             n.vx = 0;
             n.vy = 0;
             n.pinned = false;
@@ -559,6 +597,8 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
         if (btn) {
             btn.textContent = physicsEnabled ? '⚡ Física: ON' : '⏸️ Física: OFF';
             btn.style.background = physicsEnabled ? '#1e3a8a' : '#334155';
+            btn.style.color = physicsEnabled ? '#93c5fd' : '#cbd5e1';
+            btn.style.borderColor = physicsEnabled ? '#3b82f6' : '#475569';
         }
     };
 
@@ -746,48 +786,37 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
     function stepPhysics() {
         if (!physicsEnabled || nodes.length <= 1) return;
 
-        // Repulsión amplia entre todos los nodos para evitar amontonamiento y cruce de textos
+        // Repulsión respetando ancho y alto de etiquetas para que nunca se encimen
         for (let i = 0; i < nodes.length; i++) {
             for (let j = i + 1; j < nodes.length; j++) {
                 const a = nodes[i];
                 const b = nodes[j];
-                let dx = b.x - a.x;
-                let dy = b.y - a.y;
-                let dist = Math.hypot(dx, dy) || 1;
-                const minDist = 195;
-                if (dist < minDist) {
-                    const force = ((minDist - dist) / minDist) * 0.9;
-                    const fx = (dx / dist) * force;
-                    const fy = (dy / dist) * force;
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const minDistX = 250;
+                const minDistY = 98;
+                const nx = dx / minDistX;
+                const ny = dy / minDistY;
+                const normDist = Math.hypot(nx, ny) || 0.01;
+                if (normDist < 1.0) {
+                    const push = (1.0 - normDist) * 1.6;
+                    const fx = (nx / normDist) * push * 1.4;
+                    const fy = (ny / normDist) * push * 1.4;
                     if (a !== draggingNode && !a.pinned) { a.vx -= fx; a.vy -= fy; }
                     if (b !== draggingNode && !b.pinned) { b.vx += fx; b.vy += fy; }
                 }
             }
         }
 
-        // Atracción elástica suave manteniendo distancia cómoda en aristas
-        edges.forEach(e => {
-            const s = nodeMap[e.source];
-            const t = nodeMap[e.target];
-            if (!s || !t) return;
-            const dx = t.x - s.x;
-            const dy = t.y - s.y;
-            const dist = Math.hypot(dx, dy) || 1;
-            const ideal = 440;
-            const diff = (dist - ideal) * 0.0022;
-            const fx = (dx / dist) * diff;
-            const fy = (dy / dist) * diff;
-            if (s !== draggingNode && !s.pinned) { s.vx += fx; s.vy += fy; }
-            if (t !== draggingNode && !t.pinned) { t.vx -= fx; t.vy -= fy; }
-        });
-
+        // Atracción suave hacia su posición base ordenada (evita que el grafo colapse en bola)
         nodes.forEach(n => {
             if (n === draggingNode || n.pinned) return;
-            const targetX = n.tipo === 'visitante' ? -290 : 290;
-            n.vx += (targetX - n.x) * 0.006;
-            n.vy += (0 - n.y) * 0.0008;
-            n.vx *= 0.82;
-            n.vy *= 0.82;
+            const ax = n.anchorX !== undefined ? n.anchorX : (n.tipo === 'visitante' ? -270 : 270);
+            const ay = n.anchorY !== undefined ? n.anchorY : 0;
+            n.vx += (ax - n.x) * 0.015;
+            n.vy += (ay - n.y) * 0.012;
+            n.vx *= 0.80;
+            n.vy *= 0.80;
             n.x += n.vx;
             n.y += n.vy;
         });
@@ -851,58 +880,71 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
         ctx.translate(panX, panY);
         ctx.scale(zoom, zoom);
 
-        // 1. Dibujar Aristas (Conexiones)
+        // 1. Dibujar Aristas (Conexiones con curvas Bézier limpias)
         edges.forEach((edge, idx) => {
             const s = nodeMap[edge.source];
             const t = nodeMap[edge.target];
             if (!s || !t) return;
 
             const isHighlighted = !focusNode || (focusNode.id === s.id || focusNode.id === t.id);
+            const cpOffset = Math.max(90, Math.abs(t.x - s.x) * 0.42);
+            const cp1x = s.x + (t.x >= s.x ? cpOffset : -cpOffset);
+            const cp1y = s.y;
+            const cp2x = t.x - (t.x >= s.x ? cpOffset : -cpOffset);
+            const cp2y = t.y;
+
             ctx.save();
-            ctx.globalAlpha = isHighlighted ? 0.95 : 0.14;
+            ctx.globalAlpha = isHighlighted ? (focusNode ? 0.95 : 0.72) : 0.12;
 
             ctx.beginPath();
             ctx.moveTo(s.x, s.y);
-            ctx.lineTo(t.x, t.y);
+            ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, t.x, t.y);
             ctx.strokeStyle = edge.color || '#64748b';
             ctx.lineWidth = isHighlighted && focusNode ? (edge.width || 1.5) + 1.2 : (edge.width || 1.5);
             ctx.stroke();
 
-            // Partícula animada viajando por las conexiones de ALTO riesgo o nodo seleccionado
+            // Partícula animada viajando exactamente por la curva Bézier en conexiones de ALTO riesgo o nodo enfocado
             if (isHighlighted && (edge.width >= 3 || focusNode)) {
-                const progress = ((pulseTick * 0.45) + idx * 0.23) % 1;
-                const px = s.x + (t.x - s.x) * progress;
-                const py = s.y + (t.y - s.y) * progress;
+                const progress = ((pulseTick * 0.42) + idx * 0.23) % 1;
+                const px = cubicPoint(s.x, cp1x, cp2x, t.x, progress);
+                const py = cubicPoint(s.y, cp1y, cp2y, t.y, progress);
                 ctx.beginPath();
-                ctx.arc(px, py, 3.5, 0, 2 * Math.PI);
+                ctx.arc(px, py, 3.6, 0, 2 * Math.PI);
                 ctx.fillStyle = edge.color === '#ef4444' ? '#fca5a5' : '#93c5fd';
                 ctx.fill();
             }
 
-            // Etiqueta de parentesco/motivo en el centro de la línea
-            if (edge.label && (edge.width >= 3 || (focusNode && isHighlighted))) {
-                const midX = (s.x + t.x) / 2;
-                const midY = (s.y + t.y) / 2;
-                ctx.font = '600 10px Inter, sans-serif';
-                const textW = ctx.measureText(edge.label).width + 10;
-                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-                ctx.fillRect(midX - textW / 2, midY - 9, textW, 15);
-                ctx.fillStyle = edge.color === '#ef4444' ? '#fca5a5' : '#cbd5e1';
+            // Etiqueta concisa SOLO cuando se pasa el mouse o selecciona un nodo (evita muro de texto superpuesto)
+            if (edge.label && focusNode && isHighlighted) {
+                const shortEdgeLabel = truncateText(edge.label, 30);
+                const midX = cubicPoint(s.x, cp1x, cp2x, t.x, 0.5);
+                const midY = cubicPoint(s.y, cp1y, cp2y, t.y, 0.5);
+                ctx.font = '600 10.5px Inter, sans-serif';
+                const textW = ctx.measureText(shortEdgeLabel).width + 14;
+                drawRoundedRect(midX - textW / 2, midY - 10, textW, 20, 6);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+                ctx.fill();
+                ctx.strokeStyle = edge.color || '#475569';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.fillStyle = edge.color === '#ef4444' ? '#fecaca' : '#e2e8f0';
                 ctx.textAlign = 'center';
-                ctx.fillText(edge.label, midX, midY + 2);
+                ctx.textBaseline = 'middle';
+                ctx.fillText(shortEdgeLabel, midX, midY);
             }
             ctx.restore();
         });
 
-        // 2. Dibujar Nodos
+        // 2. Dibujar Nodos con etiquetas limpias hacia el exterior de cada columna
         nodes.forEach(node => {
             const isFocused = !focusSet || focusSet.has(node.id);
+            const isActive = (hoveredNode === node || selectedNode === node);
             ctx.save();
             ctx.globalAlpha = isFocused ? 1.0 : 0.22;
 
             // Halo pulsante en nodos de ALTO riesgo
             if (node.riesgo === 'ALTO') {
-                const pulseRadius = node.size + 5 + Math.sin(pulseTick * 2.2) * 5;
+                const pulseRadius = node.size + 5 + Math.sin(pulseTick * 2.2) * 4.5;
                 ctx.beginPath();
                 ctx.arc(node.x, node.y, pulseRadius, 0, 2 * Math.PI);
                 ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
@@ -915,33 +957,60 @@ Matriz de Inteligencia de Visitas Cruzadas | facIAL Secure
             ctx.arc(node.x, node.y, node.size, 0, 2 * Math.PI);
             ctx.fillStyle = node.color || '#3b82f6';
             ctx.shadowColor = node.color || '#3b82f6';
-            ctx.shadowBlur = (hoveredNode === node || selectedNode === node) ? 18 : 8;
+            ctx.shadowBlur = isActive ? 18 : 8;
             ctx.fill();
 
-            ctx.lineWidth = (hoveredNode === node || selectedNode === node) ? 3.5 : 2;
-            ctx.strokeStyle = (hoveredNode === node || selectedNode === node) ? '#ffffff' : 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = isActive ? 3.5 : 2;
+            ctx.strokeStyle = isActive ? '#ffffff' : 'rgba(255,255,255,0.4)';
             ctx.stroke();
             ctx.shadowBlur = 0;
 
             // Iniciales dentro del nodo
-            const parts = (node.label || '').split(' ');
+            const parts = (node.label || '').trim().split(/\s+/);
             const initials = parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : (node.label || 'N').slice(0, 2).toUpperCase();
             ctx.fillStyle = '#ffffff';
-            ctx.font = 'bold 11px Inter, sans-serif';
+            ctx.font = 'bold 11.5px Inter, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(initials, node.x, node.y);
 
-            // Etiqueta de nombre bajo el nodo
-            ctx.textBaseline = 'alphabetic';
-            ctx.fillStyle = '#f8fafc';
-            ctx.font = 'bold 11px Inter, sans-serif';
-            ctx.fillText(node.label, node.x, node.y + node.size + 14);
+            // Etiqueta lateral fuera del canal de conexiones (Visitantes a la izquierda, Internos a la derecha)
+            const isLeft = node.tipo === 'visitante';
+            const displayName = truncateText(node.label || '', 26);
+            const displaySub = truncateText(node.sublabel || '', 32);
 
-            if (node.sublabel) {
+            ctx.font = 'bold 12px Inter, sans-serif';
+            const nameW = ctx.measureText(displayName).width;
+            ctx.font = '10.5px Inter, sans-serif';
+            const subW = displaySub ? ctx.measureText(displaySub).width : 0;
+
+            const boxPadX = 10;
+            const boxW = Math.max(nameW, subW) + boxPadX * 2;
+            const boxH = displaySub ? 38 : 24;
+            const gap = node.size + 12;
+            const boxX = isLeft ? (node.x - gap - boxW) : (node.x + gap);
+            const boxY = node.y - boxH / 2;
+
+            // Fondo sutil redondeado para máxima legibilidad
+            drawRoundedRect(boxX, boxY, boxW, boxH, 8);
+            ctx.fillStyle = isActive ? 'rgba(30, 41, 59, 0.96)' : 'rgba(15, 23, 42, 0.84)';
+            ctx.fill();
+            ctx.strokeStyle = isActive ? (node.color || '#60a5fa') : 'rgba(71, 85, 105, 0.55)';
+            ctx.lineWidth = isActive ? 1.5 : 1;
+            ctx.stroke();
+
+            ctx.textAlign = isLeft ? 'right' : 'left';
+            const textX = isLeft ? (boxX + boxW - boxPadX) : (boxX + boxPadX);
+
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 12px Inter, sans-serif';
+            ctx.fillText(displayName, textX, displaySub ? (node.y - 7) : node.y);
+
+            if (displaySub) {
                 ctx.fillStyle = '#94a3b8';
-                ctx.font = '10px Inter, sans-serif';
-                ctx.fillText(node.sublabel, node.x, node.y + node.size + 26);
+                ctx.font = '10.5px Inter, sans-serif';
+                ctx.fillText(displaySub, textX, node.y + 9);
             }
             ctx.restore();
         });
