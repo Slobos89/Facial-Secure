@@ -1,13 +1,10 @@
-from django.shortcuts import render
-from django.shortcuts import redirect
-
-from django.contrib.auth import authenticate
-from django.contrib.auth import login
-from django.contrib.auth import logout
-
+from django.shortcuts import render, redirect
+from django.contrib.auth import authenticate, login, logout
 from django.contrib import messages
+from django.views.decorators.cache import never_cache
 
 
+@never_cache
 def login_view(request):
 
     if request.user.is_authenticated:
@@ -57,6 +54,15 @@ def login_view(request):
         'login.html'
     )
 
+
 def logout_view(request):
     logout(request)
     return redirect("login")
+
+
+def csrf_failure_view(request, reason=""):
+    """Manejo amigable de expiración/desfase de token CSRF (muy común en Safari iOS)."""
+    if request.path.startswith('/login'):
+        messages.error(request, 'La sesión de seguridad se actualizó. Por favor ingresa tus credenciales nuevamente.')
+        return redirect('login')
+    return render(request, '403_csrf.html', {'reason': reason}, status=403)

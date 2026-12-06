@@ -24,20 +24,25 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure--0kn%hq*1dg(miwzyfzmo6c3u^exs$9zzvus#n3g&(nkbolp-a'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Detección de entorno Render (producción)
+IS_RENDER = os.environ.get('RENDER') is not None or 'onrender.com' in os.environ.get('RENDER_EXTERNAL_HOSTNAME', '')
 
-ALLOWED_HOSTS = ['*']
+# En Render (producción) DEBUG=False automáticamente; en PC local DEBUG=True
+DEBUG = not IS_RENDER
+
+ALLOWED_HOSTS = ['facial-secure.onrender.com', '.onrender.com', 'localhost', '127.0.0.1', '*']
 
 CSRF_TRUSTED_ORIGINS = [
     'https://*.onrender.com',
     'https://facial-secure.onrender.com',
 ]
 
+CSRF_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_FAILURE_VIEW = 'facial_secure.views.csrf_failure_view'
+
 # Configuración de seguridad SSL / Proxy para Render
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-
-IS_RENDER = os.environ.get('RENDER') is not None or 'onrender.com' in os.environ.get('RENDER_EXTERNAL_HOSTNAME', '')
 
 if IS_RENDER:
     # Forzar redirección permanente a HTTPS para evitar avisos de 'No es seguro'
@@ -157,14 +162,21 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
 
 STATICFILES_DIRS = [
     BASE_DIR / "static",
 ]
 
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
+    },
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
