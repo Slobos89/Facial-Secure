@@ -252,7 +252,7 @@ def generar_stream_con_reconocimiento(cam_id=None, flujo=None):
                         # REGLA 1: DETECCIÓN DE SPOOFING (FOTO / PANTALLA)
                         tipo_usr = best_persona.get_tipo_persona_display() if best_persona else 'Desconocido'
                         if not analisis_liveness['es_real']:
-                            persona = best_persona if coincidencia >= 45.0 else None
+                            persona = best_persona if coincidencia >= 60.0 else None
                             estado = 'DENEGADO'
                             color_box = (0, 0, 255) # Rojo táctico
                             if persona:
@@ -261,7 +261,7 @@ def generar_stream_con_reconocimiento(cam_id=None, flujo=None):
                                 label_text = f"[ANTI-SPOOFING] FOTO/PANTALLA BLOQUEADA ({coincidencia:.0f}%)"
 
                         # REGLA 2: EGRESO PARA INTERNOS -> PROTOCOLO LOCKDOWN
-                        elif is_egreso_cam and es_interno and coincidencia >= 45.0:
+                        elif is_egreso_cam and es_interno and coincidencia >= 60.0:
                             persona = best_persona
                             estado = 'DENEGADO'
                             color_box = (0, 0, 255) # Rojo táctico de emergencia
@@ -271,8 +271,8 @@ def generar_stream_con_reconocimiento(cam_id=None, flujo=None):
                                 origen='AUTOMATICO_FUGA'
                             )
 
-                        # Sin restricción visual mientras se valida o ya está en recinto: siempre encuadra y muestra nombre, % y tipo
-                        elif coincidencia >= 65.0:
+                        # REGLA 3: BANDAS DE DECISIÓN (>=85% -> Accesos directo | 60-84% -> Validación | <60% -> Rechazo automático)
+                        elif coincidencia >= 85.0:
                             persona = best_persona
                             permitido = (persona.estado == 'activo')
                             if not analisis_accesorios['rostro_despejado']:
@@ -288,7 +288,7 @@ def generar_stream_con_reconocimiento(cam_id=None, flujo=None):
                                 color_box = (0, 0, 255) # Rojo
                                 label_text = f"{persona.nombre} {persona.apellido} ({coincidencia:.0f}%) - {tipo_usr}"
 
-                        elif coincidencia >= 45.0:
+                        elif coincidencia >= 60.0:
                             persona = best_persona
                             estado = 'REVISION'
                             color_box = (0, 165, 255) # Ámbar
@@ -299,7 +299,7 @@ def generar_stream_con_reconocimiento(cam_id=None, flujo=None):
                         else:
                             estado = 'DENEGADO'
                             color_box = (0, 0, 255)
-                            label_text = f"Sujeto Desconocido ({coincidencia:.0f}%) - Desconocido"
+                            label_text = f"Sujeto Desconocido ({coincidencia:.0f}%) - Rechazado"
                             persona = None
                     else:
                         coincidencia = 0.0
@@ -393,8 +393,8 @@ def generar_stream_con_reconocimiento(cam_id=None, flujo=None):
                                 else:
                                     nombre_detectado_bd = persona.nombre if persona else "Sujeto Desconocido"
 
-                                # Todo registro que entra al historial de Monitoreo pasa por Validación (REVISION)
-                                estado_bd = 'REVISION'
+                                # >=85% -> PERMITIDO (directo a Accesos) | 60-84% -> REVISION (Validación) | <60% -> DENEGADO (Rechazo automático)
+                                estado_bd = estado
                                 acceso = Acceso.objects.create(
                                     persona=persona,
                                     nombre_detectado=nombre_detectado_bd,
@@ -402,13 +402,20 @@ def generar_stream_con_reconocimiento(cam_id=None, flujo=None):
                                     resultado=estado_bd,
                                     camara=nombre_cam_registrado,
                                     descripcion_vestimenta=desc_ropa,
-                                    resuelto=False
+                                    resuelto=(estado_bd == 'PERMITIDO' and not es_alerta_fuga)
                                 )
                                 acceso.foto_validacion.save(
                                     f"{uuid.uuid4()}.jpg",
                                     ContentFile(enc_bytes),
                                     save=True
                                 )
+                                if estado_bd == 'PERMITIDO':
+                                    from accesos.models import sincronizar_visita_externa_desde_acceso
+                                    sincronizar_visita_externa_desde_acceso(
+                                        acceso,
+                                        frame=cuerpo_crop,
+                                        analisis_ropa=analisis_ropa
+                                    )
                         except Exception as e:
                             print("Error registrando acceso:", e)
 
@@ -522,14 +529,14 @@ def detectar_rostros(request):
 
                         # REGLA 1: DETECCIÓN DE SPOOFING (FOTO / PANTALLA)
                         if not analisis_liveness['es_real']:
-                            persona = best_persona if coincidencia >= 45.0 else None
+                            persona = best_persona if coincidencia >= 60.0 else None
                             permitido = False
                             estado = 'DENEGADO'
-                            sujeto_ref = f"{best_persona.nombre} {best_persona.apellido}" if (best_persona and coincidencia >= 45.0) else "Sujeto"
+                            sujeto_ref = f"{best_persona.nombre} {best_persona.apellido}" if (best_persona and coincidencia >= 60.0) else "Sujeto"
                             nombre = f"🚨 SPOOFING [FOTO/PANTALLA]: {sujeto_ref}"
 
                         # REGLA 2: EGRESO PARA INTERNOS -> PROTOCOLO LOCKDOWN
-                        elif is_egreso_cam and es_interno and coincidencia >= 45.0:
+                        elif is_egreso_cam and es_interno and coincidencia >= 60.0:
                             persona = best_persona
                             permitido = False
                             estado = 'DENEGADO'
@@ -540,8 +547,8 @@ def detectar_rostros(request):
                                 origen='AUTOMATICO_FUGA'
                             )
 
-                        # Sin restricción visual mientras se valida o ya está dentro: siempre encuadra y muestra nombre, % y tipo
-                        elif coincidencia >= 65.0:
+                        # REGLA 3: >=85% -> PERMITIDO (Accesos directo) | 60-84% -> REVISION (Validación) | <60% -> DENEGADO (Rechazo automático)
+                        elif coincidencia >= 85.0:
                             persona = best_persona
                             permitido = (persona.estado == 'activo')
                             if not analisis_accesorios['rostro_despejado']:
@@ -550,7 +557,7 @@ def detectar_rostros(request):
                             else:
                                 estado = 'PERMITIDO' if permitido else 'DENEGADO'
                                 nombre = f"{persona.nombre} {persona.apellido}"
-                        elif coincidencia >= 45.0:
+                        elif coincidencia >= 60.0:
                             persona = best_persona
                             estado = 'REVISION'
                             if not analisis_accesorios['rostro_despejado']:
@@ -610,8 +617,8 @@ def detectar_rostros(request):
                         is_alerta_fuga = es_alerta_interno
                         nombre_guardar = f"¡ALERTA FUGA! {persona.nombre} {persona.apellido} (Interno)" if is_alerta_fuga else nombre
 
-                        # Todo registro del historial de Monitoreo se envía a Validación (REVISION / resuelto=False)
-                        estado_guardar = 'REVISION'
+                        # >=85% -> PERMITIDO (directo a Accesos) | 60-84% -> REVISION (Validación) | <60% -> DENEGADO (Rechazo automático)
+                        estado_guardar = estado
 
                         acceso = Acceso.objects.create(
                             persona=persona,
@@ -620,7 +627,7 @@ def detectar_rostros(request):
                             resultado=estado_guardar,
                             camara=camara_nombre,
                             descripcion_vestimenta=desc_ropa,
-                            resuelto=False
+                            resuelto=(estado_guardar == 'PERMITIDO' and not is_alerta_fuga)
                         )
                         foto_name = f"{uuid.uuid4()}.jpg"
                         acceso.foto_validacion.save(
@@ -628,6 +635,14 @@ def detectar_rostros(request):
                             ContentFile(enc_bytes),
                             save=True
                         )
+                        if estado_guardar == 'PERMITIDO':
+                            from accesos.models import sincronizar_visita_externa_desde_acceso
+                            sincronizar_visita_externa_desde_acceso(
+                                acceso,
+                                usuario=request.user,
+                                frame=cuerpo_crop,
+                                analisis_ropa=analisis_ropa
+                            )
                         avatar_url = f"/media/secure/{acceso.foto_validacion.name}"
                     except Exception as e:
                         print("Error guardando acceso desde navegador:", e)
